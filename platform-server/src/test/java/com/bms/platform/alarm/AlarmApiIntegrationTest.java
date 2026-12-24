@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,6 +21,7 @@ import com.bms.platform.asset.api.SpaceSubtreeLookup;
 import com.bms.platform.asset.api.SpaceVisibilityLookup;
 import com.bms.platform.iam.api.AuditTrail;
 import com.bms.platform.iam.api.DataScopeService;
+import com.bms.platform.iam.api.ProjectMemberLookup;
 import com.bms.platform.iam.web.IamSecurityExceptionHandler;
 import com.bms.platform.realtime.api.CurrentValueLookup;
 import com.bms.platform.shared.config.SharedConfig;
@@ -111,6 +113,9 @@ class AlarmApiIntegrationTest {
     @MockBean
     private AuditTrail auditTrail;
 
+    @MockBean
+    private ProjectMemberLookup projectMemberLookup;
+
     private AlarmPointRef point;
 
     @BeforeEach
@@ -118,7 +123,8 @@ class AlarmApiIntegrationTest {
         TenantContext.set(PROJECT_ID, USER_ID);
         signIn(USER_ID, AlarmPermissionCodes.RULE_READ, AlarmPermissionCodes.RULE_WRITE,
                 AlarmPermissionCodes.ALARM_READ, AlarmPermissionCodes.ALARM_HANDLE,
-                AlarmPermissionCodes.SHELF_READ, AlarmPermissionCodes.SHELF_WRITE);
+                AlarmPermissionCodes.SHELF_READ, AlarmPermissionCodes.SHELF_WRITE,
+                AlarmPermissionCodes.NOTIFY_READ, AlarmPermissionCodes.NOTIFY_WRITE);
         point = new AlarmPointRef(POINT_ID, PROJECT_ID, 700L, VISIBLE_SPACE_ID, 501L, "SAT-1", "送风温度",
                 "supply-air-temp-sensor", "DOUBLE", List.of("sensor"));
         when(pointLookup.find(PROJECT_ID, POINT_ID)).thenReturn(Optional.of(point));
@@ -236,8 +242,41 @@ class AlarmApiIntegrationTest {
     }
 
     @Test
-    void shelf_shouldCreateListAndDelete() throws Exception {
-        String body = mockMvc.perform(post("/api/v1/alarm-shelves")
+    void notifyPolicy_shouldCreateUpdateListAndDelete() throws Exception {
+        String body = mockMvc.perform(post("/api/v1/notify-policies")
+                        .header("X-Project-Id", Long.toString(PROJECT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"值班通知","channels":[{"kind":"IN_APP"},
+                                 {"kind":"SMS","targets":["13800000000"]}],"escalateAfterMinutes":10}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.channels.length()").value(2))
+                .andReturn().getResponse().getContentAsString();
+        String policyId = com.jayway.jsonpath.JsonPath.read(body, "$.id");
+
+        mockMvc.perform(put("/api/v1/notify-policies/" + policyId)
+                        .header("X-Project-Id", Long.toString(PROJECT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"值班通知-升级","channels":[{"kind":"IN_APP"}],
+                                 "escalateAfterMinutes":5,"enabled":true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.escalateAfterMinutes").value(5));
+
+        mockMvc.perform(get("/api/v1/notify-policies")
+                        .header("X-Project-Id", Long.toString(PROJECT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+
+        mockMvc.perform(delete("/api/v1/notify-policies/" + policyId)
+                        .header("X-Project-Id", Long.toString(PROJECT_ID)))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void shelf_shouldCreateListAndDelete() throws Exception {        String body = mockMvc.perform(post("/api/v1/alarm-shelves")
                         .header("X-Project-Id", Long.toString(PROJECT_ID))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""

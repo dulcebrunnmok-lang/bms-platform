@@ -61,6 +61,15 @@ public class AlarmEventEntity {
 
     private String pointName;
 
+    /** 产生告警时使用的通知策略（规则上的配置快照）。 */
+    private Long notifyPolicyId;
+
+    /** 已升级通知的时间；为空表示尚未升级。 */
+    private OffsetDateTime escalatedAt;
+
+    /** 最近一次通知时间。 */
+    private OffsetDateTime lastNotifiedAt;
+
     public Long getId() {
         return id;
     }
@@ -243,5 +252,29 @@ public class AlarmEventEntity {
 
     public void setPointName(String pointName) {
         this.pointName = pointName;
+    }
+
+    public Long getNotifyPolicyId() {
+        return notifyPolicyId;
+    }
+
+    public void setNotifyPolicyId(Long notifyPolicyId) {
+        this.notifyPolicyId = notifyPolicyId;
+    }
+
+    public OffsetDateTime getEscalatedAt() {
+        return escalatedAt;
+    }
+
+    public void setEscalatedAt(OffsetDateTime escalatedAt) {
+        this.escalatedAt = escalatedAt;
+    }
+
+    public OffsetDateTime getLastNotifiedAt() {
+        return lastNotifiedAt;
+    }
+
+    public void setLastNotifiedAt(OffsetDateTime lastNotifiedAt) {
+        this.lastNotifiedAt = lastNotifiedAt;
     }
 }

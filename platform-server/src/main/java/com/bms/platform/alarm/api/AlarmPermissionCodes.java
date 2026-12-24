@@ -17,6 +17,10 @@ public final class AlarmPermissionCodes {
 
     public static final String SHELF_WRITE = "alm:shelf:write";
 
+    public static final String NOTIFY_READ = "alm:notify:read";
+
+    public static final String NOTIFY_WRITE = "alm:notify:write";
+
     private AlarmPermissionCodes() {
     }
 }

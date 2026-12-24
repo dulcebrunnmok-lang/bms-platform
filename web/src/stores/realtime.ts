@@ -4,6 +4,7 @@ import { defineStore } from 'pinia'
 import { RealtimeClient } from '@/realtime/client'
 import { StompTransport } from '@/realtime/stompTransport'
 import type {
+  AlarmPushMessage,
   CommandStatusMessage,
   ConnectionState,
   RealtimeAckMessage,
@@ -31,9 +32,13 @@ export const useRealtimeStore = defineStore('realtime', () => {
 
   const lastCommand = ref<CommandStatusMessage | null>(null)
 
+  const lastAlarm = ref<AlarmPushMessage | null>(null)
+
   const isCommunicationLost = computed(() => connection.value !== 'connected')
 
   const commandListeners = new Set<(message: CommandStatusMessage) => void>()
+
+  const alarmListeners = new Set<(message: AlarmPushMessage) => void>()
 
   let client: RealtimeClient | null = null
 
@@ -50,6 +55,7 @@ export const useRealtimeStore = defineStore('realtime', () => {
       onAck: setAck,
       onStateChange: setConnection,
       onCommand: setCommand,
+      onAlarm: setAlarm,
     })
     return client
   }
@@ -107,6 +113,19 @@ export const useRealtimeStore = defineStore('realtime', () => {
     return () => commandListeners.delete(listener)
   }
 
+  function setAlarm(message: AlarmPushMessage): void {
+    lastAlarm.value = message
+    for (const listener of alarmListeners) {
+      listener(message)
+    }
+  }
+
+  /** 注册告警推送监听；返回取消函数。 */
+  function onAlarm(listener: (message: AlarmPushMessage) => void): () => void {
+    alarmListeners.add(listener)
+    return () => alarmListeners.delete(listener)
+  }
+
   function setConnection(state: ConnectionState, reason?: string): void {
     connection.value = state
     connectionReason.value = reason ?? null
@@ -121,7 +140,9 @@ export const useRealtimeStore = defineStore('realtime', () => {
     lastMessageAt.value = 0
     ack.value = null
     lastCommand.value = null
+    lastAlarm.value = null
     commandListeners.clear()
+    alarmListeners.clear()
   }
 
   return {
@@ -131,6 +152,7 @@ export const useRealtimeStore = defineStore('realtime', () => {
     lastMessageAt,
     ack,
     lastCommand,
+    lastAlarm,
     isCommunicationLost,
     connect,
     disconnect,
@@ -141,6 +163,8 @@ export const useRealtimeStore = defineStore('realtime', () => {
     setAck,
     setCommand,
     onCommand,
+    setAlarm,
+    onAlarm,
     setConnection,
     reset,
   }

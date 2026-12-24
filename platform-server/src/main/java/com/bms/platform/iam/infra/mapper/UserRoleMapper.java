@@ -37,4 +37,10 @@ public interface UserRoleMapper {
             + "<foreach collection='roleIds' item='roleId' open='(' separator=',' close=')'>#{roleId}</foreach>"
             + "</script>")
     long countByRoleIds(@Param("roleIds") Collection<Long> roleIds);
+
+    /** 角色下的用户（告警站内通知按项目成员推送）。 */
+    @Select("<script>SELECT DISTINCT user_id FROM iam_user_role WHERE role_id IN "
+            + "<foreach collection='roleIds' item='roleId' open='(' separator=',' close=')'>#{roleId}</foreach>"
+            + "</script>")
+    List<Long> selectUserIdsByRoleIds(@Param("roleIds") Collection<Long> roleIds);
 }

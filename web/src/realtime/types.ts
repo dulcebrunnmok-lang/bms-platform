@@ -54,3 +54,33 @@ export interface CommandStatusMessage {
   t: 'cmd.status'
   command: CommandStatusSnapshot
 }
+
+/** 告警推送目的地（api-design.md 5.3）：服务端已按用户数据权限过滤。 */
+export const ALARM_QUEUE_DESTINATION = '/user/queue/alarms'
+
+/** 告警事件快照（字段与 contract AlarmEvent 一致，用于站内推送）。 */
+export interface AlarmEventSnapshot {
+  id: string
+  projectId: string
+  ruleId: string
+  pointId: string
+  equipId?: string | null
+  spaceId?: string | null
+  gatewayId?: string | null
+  level: number
+  status: string
+  triggerValue?: number | null
+  triggeredAt: string
+  clearedAt?: string | null
+  ackedAt?: string | null
+  occurrenceCount?: number
+  source?: string
+  ruleName?: string | null
+  pointName?: string | null
+}
+
+/** 告警推送帧：{"t":"alarm","event":{...}}。 */
+export interface AlarmPushMessage {
+  t: 'alarm'
+  event: AlarmEventSnapshot
+}

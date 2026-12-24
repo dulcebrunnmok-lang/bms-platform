@@ -1,6 +1,6 @@
 import { Client, type IMessage, type StompSubscription } from '@stomp/stompjs'
 
-import { COMMAND_QUEUE_DESTINATION, USER_QUEUE_DESTINATION } from './types'
+import { ALARM_QUEUE_DESTINATION, COMMAND_QUEUE_DESTINATION, USER_QUEUE_DESTINATION } from './types'
 
 export interface RealtimeTransportHandlers {
   onConnect(): void
@@ -24,6 +24,8 @@ export class StompTransport implements RealtimeTransport {
 
   private commandSubscription: StompSubscription | null = null
 
+  private alarmSubscription: StompSubscription | null = null
+
   start(headers: Record<string, string>, handlers: RealtimeTransportHandlers): void {
     this.disposeClient()
     const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
@@ -43,11 +45,15 @@ export class StompTransport implements RealtimeTransport {
       this.commandSubscription = client.subscribe(COMMAND_QUEUE_DESTINATION, (message: IMessage) => {
         handlers.onMessage(message.body)
       })
+      this.alarmSubscription = client.subscribe(ALARM_QUEUE_DESTINATION, (message: IMessage) => {
+        handlers.onMessage(message.body)
+      })
       handlers.onConnect()
     }
     client.onWebSocketClose = () => {
       this.queueSubscription = null
       this.commandSubscription = null
+      this.alarmSubscription = null
       handlers.onClose()
     }
     client.onStompError = (frame) => {
@@ -74,6 +80,8 @@ export class StompTransport implements RealtimeTransport {
     this.queueSubscription = null
     this.commandSubscription?.unsubscribe()
     this.commandSubscription = null
+    this.alarmSubscription?.unsubscribe()
+    this.alarmSubscription = null
     const client = this.client
     this.client = null
     if (client == null) {

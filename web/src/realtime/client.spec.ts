@@ -47,6 +47,7 @@ interface Harness {
   values: RealtimeValue[]
   acks: unknown[]
   commands: unknown[]
+  alarms: unknown[]
 }
 
 function createHarness(overrides: Partial<RealtimeClientOptions> = {}): Harness {
@@ -55,6 +56,7 @@ function createHarness(overrides: Partial<RealtimeClientOptions> = {}): Harness 
   const values: RealtimeValue[] = []
   const acks: unknown[] = []
   const commands: unknown[] = []
+  const alarms: unknown[] = []
   const client = new RealtimeClient({
     transport,
     getAccessToken: () => 'token-1',
@@ -62,11 +64,12 @@ function createHarness(overrides: Partial<RealtimeClientOptions> = {}): Harness 
     onValues: (items) => values.push(...items),
     onAck: (ack) => acks.push(ack),
     onCommand: (message) => commands.push(message),
+    onAlarm: (message) => alarms.push(message),
     onStateChange: (state) => states.push(state),
     random: () => 0,
     ...overrides,
   })
-  return { client, transport, states, values, acks, commands }
+  return { client, transport, states, values, acks, commands, alarms }
 }
 
 afterEach(() => {
@@ -198,6 +201,34 @@ describe('RealtimeClient', () => {
         },
       },
     ])
+  })
+
+  it('message_whenAlarmPush_shouldNotifyOnAlarm', () => {
+    const { client, transport, alarms } = createHarness()
+
+    client.connect()
+    transport.connect()
+    transport.push(
+      JSON.stringify({
+        t: 'alarm',
+        event: {
+          id: '3001',
+          projectId: '9',
+          ruleId: '1',
+          pointId: '100',
+          level: 2,
+          status: 'ACTIVE_UNACK',
+          triggerValue: 31,
+          triggeredAt: '2026-12-24T12:00:00Z',
+        },
+      }),
+    )
+
+    expect(alarms).toHaveLength(1)
+    expect(alarms[0]).toMatchObject({
+      t: 'alarm',
+      event: { id: '3001', pointId: '100', level: 2, status: 'ACTIVE_UNACK' },
+    })
   })
 
   it('close_whenConnected_shouldReconnectWithBackoffAndResubscribe', () => {

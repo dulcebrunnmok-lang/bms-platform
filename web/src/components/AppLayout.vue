@@ -5,6 +5,8 @@
       <nav class="nav">
         <RouterLink class="nav-link" to="/monitor">实时监控</RouterLink>
         <RouterLink class="nav-link" to="/history">历史曲线</RouterLink>
+        <RouterLink class="nav-link" to="/alarms">活动告警</RouterLink>
+        <RouterLink class="nav-link" to="/alarms/history">历史告警</RouterLink>
       </nav>
       <div class="header-right">
         <label class="project-picker">

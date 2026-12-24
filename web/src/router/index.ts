@@ -31,6 +31,18 @@ const router = createRouter({
           meta: { title: '历史曲线', permission: 'rt:value:read' },
         },
         {
+          path: 'alarms',
+          name: 'alarms',
+          component: () => import('@/modules/alarm/views/AlarmCenterView.vue'),
+          meta: { title: '活动告警', permission: 'alm:alarm:read' },
+        },
+        {
+          path: 'alarms/history',
+          name: 'alarm-history',
+          component: () => import('@/modules/alarm/views/AlarmHistoryView.vue'),
+          meta: { title: '历史告警', permission: 'alm:alarm:read' },
+        },
+        {
           path: 'forbidden',
           name: 'forbidden',
           component: () => import('@/modules/system/views/ForbiddenView.vue'),

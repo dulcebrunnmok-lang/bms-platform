@@ -3,6 +3,8 @@ import type { RealtimeTransport, RealtimeTransportHandlers } from './stompTransp
 import {
   SUBSCRIBE_DESTINATION,
   UNSUBSCRIBE_DESTINATION,
+  type AlarmEventSnapshot,
+  type AlarmPushMessage,
   type CommandStatusMessage,
   type CommandStatusSnapshot,
   type ConnectionState,
@@ -18,6 +20,7 @@ export interface RealtimeClientOptions {
   onAck(ack: RealtimeAckMessage): void
   onStateChange(state: ConnectionState, reason?: string): void
   onCommand?(message: CommandStatusMessage): void
+  onAlarm?(message: AlarmPushMessage): void
   random?: () => number
 }
 
@@ -181,6 +184,13 @@ export class RealtimeClient {
       if (command != null) {
         this.options.onCommand({ t: 'cmd.status', command })
       }
+      return
+    }
+    if (message.t === 'alarm' && this.options.onAlarm != null) {
+      const event = toAlarmEvent(message.event)
+      if (event != null) {
+        this.options.onAlarm({ t: 'alarm', event })
+      }
     }
   }
 
@@ -204,8 +214,7 @@ function toRealtimeValue(item: unknown): RealtimeValue | null {
   return { pointId, ts, value: value as number | null, quality }
 }
 
-function toCommandStatus(raw: unknown): CommandStatusSnapshot | null {
-  if (typeof raw !== 'object' || raw == null) {
+function toCommandStatus(raw: unknown): CommandStatusSnapshot | null {  if (typeof raw !== 'object' || raw == null) {
     return null
   }
   const command = raw as Record<string, unknown>
@@ -230,5 +239,42 @@ function toCommandStatus(raw: unknown): CommandStatusSnapshot | null {
     ackedAt: typeof command.ackedAt === 'string' ? command.ackedAt : undefined,
     readbackValue: typeof command.readbackValue === 'number' ? command.readbackValue : null,
     expireAt: typeof command.expireAt === 'string' ? command.expireAt : undefined,
+  }
+}
+
+function toAlarmEvent(raw: unknown): AlarmEventSnapshot | null {
+  if (typeof raw !== 'object' || raw == null) {
+    return null
+  }
+  const event = raw as Record<string, unknown>
+  if (
+    typeof event.id !== 'string' ||
+    typeof event.projectId !== 'string' ||
+    typeof event.pointId !== 'string' ||
+    typeof event.status !== 'string' ||
+    typeof event.level !== 'number' ||
+    typeof event.triggeredAt !== 'string'
+  ) {
+    return null
+  }
+  return {
+    id: event.id,
+    projectId: event.projectId,
+    ruleId: typeof event.ruleId === 'string' ? event.ruleId : '',
+    pointId: event.pointId,
+    equipId: typeof event.equipId === 'string' ? event.equipId : null,
+    spaceId: typeof event.spaceId === 'string' ? event.spaceId : null,
+    gatewayId: typeof event.gatewayId === 'string' ? event.gatewayId : null,
+    level: event.level,
+    status: event.status,
+    triggerValue: typeof event.triggerValue === 'number' ? event.triggerValue : null,
+    triggeredAt: event.triggeredAt,
+    clearedAt: typeof event.clearedAt === 'string' ? event.clearedAt : null,
+    ackedAt: typeof event.ackedAt === 'string' ? event.ackedAt : null,
+    occurrenceCount:
+      typeof event.occurrenceCount === 'number' ? event.occurrenceCount : 1,
+    source: typeof event.source === 'string' ? event.source : undefined,
+    ruleName: typeof event.ruleName === 'string' ? event.ruleName : null,
+    pointName: typeof event.pointName === 'string' ? event.pointName : null,
   }
 }

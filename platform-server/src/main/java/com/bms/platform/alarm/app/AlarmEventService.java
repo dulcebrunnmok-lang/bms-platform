@@ -22,15 +22,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 /**
  * 告警事件的生命周期（domain-model 9.2）：
  * 产生、合并、恢复、确认、关闭，以及活动/历史查询。
  */
 @Service
 public class AlarmEventService {
+
+    private static final Logger log = LoggerFactory.getLogger(AlarmEventService.class);
 
     /** 平台内置“网关离线”告警的 ruleId。 */
     public static final long GATEWAY_OFFLINE_RULE_ID = 0L;
@@ -47,15 +50,23 @@ public class AlarmEventService {
 
     private final SpaceSubtreeLookup spaceSubtreeLookup;
 
+    private final com.bms.platform.alarm.infra.mapper.AlarmRuleMapper ruleMapper;
+
+    private final AlarmNotificationService notificationService;
+
     public AlarmEventService(AlarmEventMapper eventMapper, SnowflakeIdGenerator idGenerator,
             AuditTrail auditTrail, DataScopeService dataScopeService,
-            SpaceVisibilityLookup spaceVisibilityLookup, SpaceSubtreeLookup spaceSubtreeLookup) {
+            SpaceVisibilityLookup spaceVisibilityLookup, SpaceSubtreeLookup spaceSubtreeLookup,
+            com.bms.platform.alarm.infra.mapper.AlarmRuleMapper ruleMapper,
+            AlarmNotificationService notificationService) {
         this.eventMapper = eventMapper;
         this.idGenerator = idGenerator;
         this.auditTrail = auditTrail;
         this.dataScopeService = dataScopeService;
         this.spaceVisibilityLookup = spaceVisibilityLookup;
         this.spaceSubtreeLookup = spaceSubtreeLookup;
+        this.ruleMapper = ruleMapper;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -78,7 +89,18 @@ public class AlarmEventService {
         entity.setNote(command.note());
         entity.setRuleName(command.ruleName());
         entity.setPointName(command.pointName());
+        if (command.ruleId() > 0) {
+            var rule = ruleMapper.selectById(command.ruleId());
+            if (rule != null) {
+                entity.setNotifyPolicyId(rule.getNotifyPolicyId());
+            }
+        }
         eventMapper.insert(entity);
+        try {
+            notificationService.onRaised(entity);
+        } catch (RuntimeException ex) {
+            log.warn("告警通知失败 alarmId={}", entity.getId(), ex);
+        }
         return toView(entity);
     }
 

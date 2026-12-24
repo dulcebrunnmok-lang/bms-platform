@@ -2,6 +2,7 @@
 DROP TABLE IF EXISTS alarm_rule;
 DROP TABLE IF EXISTS alarm_event;
 DROP TABLE IF EXISTS alarm_shelf;
+DROP TABLE IF EXISTS alarm_notify_policy;
 
 CREATE TABLE alarm_rule (
     id               BIGINT       PRIMARY KEY,
@@ -47,7 +48,10 @@ CREATE TABLE alarm_event (
     note             VARCHAR(500),
     ack_note         VARCHAR(500),
     rule_name        VARCHAR(128),
-    point_name       VARCHAR(128)
+    point_name       VARCHAR(128),
+    notify_policy_id BIGINT,
+    escalated_at     TIMESTAMP WITH TIME ZONE,
+    last_notified_at TIMESTAMP WITH TIME ZONE
 );
 CREATE INDEX ix_alarm_event_project_status ON alarm_event (project_id, status);
 CREATE INDEX ix_alarm_event_rule_point ON alarm_event (rule_id, point_id, status);
@@ -62,4 +66,18 @@ CREATE TABLE alarm_shelf (
     ends_at    TIMESTAMP WITH TIME ZONE NOT NULL,
     created_by BIGINT,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+);
+
+CREATE TABLE alarm_notify_policy (
+    id                     BIGINT       PRIMARY KEY,
+    project_id             BIGINT       NOT NULL,
+    name                   VARCHAR(128) NOT NULL,
+    channels               JSONB        NOT NULL,
+    escalate_after_minutes INT,
+    enabled                BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at             TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    updated_at             TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    created_by             BIGINT,
+    updated_by             BIGINT,
+    deleted                BOOLEAN      NOT NULL DEFAULT FALSE
 );

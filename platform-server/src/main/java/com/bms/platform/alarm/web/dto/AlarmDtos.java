@@ -113,4 +113,22 @@ public final class AlarmDtos {
             String createdBy,
             OffsetDateTime createdAt) {
     }
+
+    public record NotifyPolicyUpsertRequest(
+            @NotBlank @Size(max = 128) String name,
+            @NotNull List<Map<String, Object>> channels,
+            Integer escalateAfterMinutes,
+            Boolean enabled) {
+    }
+
+    public record NotifyPolicyResponse(
+            String id,
+            String projectId,
+            String name,
+            List<Map<String, Object>> channels,
+            Integer escalateAfterMinutes,
+            boolean enabled,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {
+    }
 }

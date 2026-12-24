@@ -14,7 +14,9 @@ public enum AlarmErrorCode implements ErrorCode {
     SHELF_INVALID("ALM-004", HttpStatus.UNPROCESSABLE_ENTITY, "告警屏蔽参数不合法"),
     SHELF_NOT_FOUND("ALM-005", HttpStatus.NOT_FOUND, "告警屏蔽不存在"),
     ALARM_ALREADY_CLOSED("ALM-006", HttpStatus.UNPROCESSABLE_ENTITY, "告警已关闭，不能重复处理"),
-    VERSION_CONFLICT("ALM-007", HttpStatus.CONFLICT, "数据已被他人修改，请刷新后重试");
+    VERSION_CONFLICT("ALM-007", HttpStatus.CONFLICT, "数据已被他人修改，请刷新后重试"),
+    NOTIFY_INVALID("ALM-008", HttpStatus.UNPROCESSABLE_ENTITY, "通知策略参数不合法"),
+    POLICY_NOT_FOUND("ALM-009", HttpStatus.NOT_FOUND, "通知策略不存在");
 
     private final String code;
     private final HttpStatus status;
