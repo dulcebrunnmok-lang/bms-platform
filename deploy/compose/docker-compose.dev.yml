@@ -1,0 +1,130 @@
+# 本地开发环境依赖服务（任务 T03）
+#
+# 启动：docker compose -f deploy/compose/docker-compose.dev.yml up -d
+# 停止：docker compose -f deploy/compose/docker-compose.dev.yml down
+#
+# 首次使用：
+#   1. bash deploy/scripts/gen-dev-certs.sh   # 生成 EMQX 双向认证证书（产物在 deploy/certs/，不提交）
+#   2. docker compose -f deploy/compose/docker-compose.dev.yml up -d
+#   3. bash deploy/scripts/init-tdengine.sh   # 初始化 TDengine 数据库与超级表（可重复执行）
+#
+# 说明：
+#   - 所有端口只绑定 127.0.0.1，仅本机可访问；8883 按 architecture 5.4 只对 OT 区开放。
+#   - 变量默认值仅用于本地开发；需要覆盖时复制 deploy/compose/.env.example 为 .env，
+#     启动时追加 --env-file deploy/compose/.env。
+#   - deploy/compose/data/ 为运行期数据目录，已被 .gitignore 忽略。
+
+name: bms-dev
+
+services:
+  postgres:
+    # 元数据与业务数据（architecture 5.4：PostgreSQL 16）
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-bms}
+      POSTGRES_USER: ${POSTGRES_USER:-bms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bms_dev_only}
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - dev
+
+  redis:
+    # 实时快照、分布式锁、事件流（architecture 5.4：Redis 7.2）
+    image: redis:7.2-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - dev
+
+  tdengine:
+    # 时序数据（domain-model 第 10 节）。若镜像仓库没有该 tag，改用可用的 3.3.x 版本
+    image: tdengine/tdengine:3.3.6.13
+    environment:
+      TAOS_FQDN: tdengine
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:${TDENGINE_PORT:-6030}:6030" # 原生连接（taos CLI / JDBC）
+      - "127.0.0.1:${TDENGINE_ADAPTER_PORT:-6041}:6041" # taosAdapter（REST / WebSocket）
+    volumes:
+      - ./data/tdengine:/var/lib/taos
+      - ./data/tdengine-log:/var/log/taos
+    healthcheck:
+      test: ["CMD-SHELL", "taos -h localhost -s 'show databases;' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - dev
+
+  emqx:
+    # MQTT 5 Broker（mqtt-protocol 第 1、2 节）。若镜像仓库没有该 tag，改用可用的 5.x 版本
+    image: emqx/emqx:5.8.4
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:${EMQX_MQTT_TLS_PORT:-8883}:8883" # MQTT over TLS，双向证书认证
+      - "127.0.0.1:${EMQX_DASHBOARD_PORT:-18083}:18083" # Dashboard（开发用）
+    volumes:
+      - ../emqx/emqx.conf:/opt/emqx/etc/emqx.conf:ro
+      - ../emqx/acl.conf:/opt/emqx/etc/acl.conf:ro
+      - ../certs:/opt/emqx/etc/certs:ro
+      - ./data/emqx:/opt/emqx/data
+      - ./data/emqx-log:/opt/emqx/log
+    healthcheck:
+      test: ["CMD-SHELL", "emqx ctl status"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - dev
+
+  minio:
+    # 文件存储（组态图片、平面图、BIM、报表）。开发环境跟随 latest，T71 部署时固定版本
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-bms_dev}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-bms_dev_only_pwd}
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - ./data/minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - dev
+
+networks:
+  dev:
+    name: bms-dev
