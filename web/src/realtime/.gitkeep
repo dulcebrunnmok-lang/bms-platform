@@ -1,0 +1,1 @@
+# STOMP 客户端与订阅管理；业务组件不得直接操作 WebSocket（dev-conventions 5）

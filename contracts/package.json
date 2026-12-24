@@ -1,0 +1,13 @@
+{
+  "name": "bms-contracts",
+  "private": true,
+  "type": "module",
+  "description": "契约文件校验：OpenAPI 3.1 与 MQTT/JSONB 的 JSON Schema",
+  "scripts": {
+    "validate": "node scripts/validate.mjs"
+  },
+  "devDependencies": {
+    "@redocly/cli": "^1.25.0",
+    "ajv": "^8.17.1"
+  }
+}
