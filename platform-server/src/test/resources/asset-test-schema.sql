@@ -1,6 +1,10 @@
 -- H2（MODE=PostgreSQL）集成测试用的资产表结构，与 V202612241400__asset_init.sql 保持一致；
 -- 不包含 PostgreSQL 专有的 GIN 索引与所有权限制。
 
+DROP TABLE IF EXISTS point;
+DROP TABLE IF EXISTS unit_def;
+DROP TABLE IF EXISTS brick_mapping;
+DROP TABLE IF EXISTS tag_def;
 DROP TABLE IF EXISTS entity_relation;
 DROP TABLE IF EXISTS equipment;
 DROP TABLE IF EXISTS space;
@@ -92,3 +96,100 @@ CREATE TABLE entity_relation (
     created_at TIMESTAMP WITH TIME ZONE,
     created_by BIGINT
 );
+
+CREATE TABLE tag_def (
+    id          BIGINT      PRIMARY KEY,
+    project_id  BIGINT,
+    name        VARCHAR(64) NOT NULL,
+    kind        VARCHAR(16) NOT NULL,
+    tag_group   VARCHAR(32) NOT NULL,
+    applies_to  VARCHAR(16) ARRAY,
+    label_zh    VARCHAR(64),
+    description VARCHAR(4000)
+);
+
+CREATE TABLE brick_mapping (
+    id               BIGINT       PRIMARY KEY,
+    entity_kind      VARCHAR(16)  NOT NULL,
+    required_markers VARCHAR(64) ARRAY,
+    equip_type       VARCHAR(32),
+    brick_class      VARCHAR(128) NOT NULL,
+    priority         INT          NOT NULL DEFAULT 0
+);
+
+CREATE TABLE unit_def (
+    code      VARCHAR(16) PRIMARY KEY,
+    symbol    VARCHAR(16),
+    quantity  VARCHAR(32),
+    si_factor DOUBLE PRECISION,
+    si_offset DOUBLE PRECISION
+);
+
+CREATE TABLE point (
+    id              BIGINT       PRIMARY KEY,
+    project_id      BIGINT       NOT NULL,
+    code            VARCHAR(96)  NOT NULL,
+    name            VARCHAR(128) NOT NULL,
+    equip_id        BIGINT,
+    space_id        BIGINT,
+    source_type     VARCHAR(16)  NOT NULL,
+    value_type      VARCHAR(16)  NOT NULL,
+    field_device_id BIGINT,
+    address         JSONB,
+    expression      VARCHAR(512),
+    transform       JSONB,
+    unit            VARCHAR(16),
+    precision       SMALLINT,
+    valid_min       DOUBLE PRECISION,
+    valid_max       DOUBLE PRECISION,
+    enum_map        JSONB,
+    acquire_mode    VARCHAR(16),
+    poll_s          INT,
+    store_deadband  DOUBLE PRECISION,
+    heartbeat_s     INT,
+    writable        BOOLEAN      NOT NULL DEFAULT FALSE,
+    write_policy    JSONB,
+    markers         VARCHAR(64) ARRAY,
+    tag_values      JSONB,
+    semantic_key    VARCHAR(256),
+    brick_class     VARCHAR(128),
+    enabled         BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at      TIMESTAMP WITH TIME ZONE,
+    updated_at      TIMESTAMP WITH TIME ZONE,
+    created_by      BIGINT,
+    updated_by      BIGINT,
+    version         INT          NOT NULL DEFAULT 0,
+    deleted         BOOLEAN      NOT NULL DEFAULT FALSE
+);
+
+-- 测试用最小字典：语义键排序、Brick 匹配与单位校验
+INSERT INTO tag_def (id, project_id, name, kind, tag_group, applies_to, label_zh) VALUES
+    (1, NULL, 'sensor',  'MARKER', 'FUNCTION',  ARRAY['POINT'], '测量值'),
+    (2, NULL, 'sp',      'MARKER', 'FUNCTION',  ARRAY['POINT'], '设定值'),
+    (3, NULL, 'temp',    'MARKER', 'QUANTITY',  ARRAY['POINT'], '温度'),
+    (4, NULL, 'energy',  'MARKER', 'QUANTITY',  ARRAY['POINT'], '电能'),
+    (5, NULL, 'run',     'MARKER', 'QUANTITY',  ARRAY['POINT'], '运行状态'),
+    (6, NULL, 'air',     'MARKER', 'SUBSTANCE', ARRAY['POINT'], '空气'),
+    (7, NULL, 'water',   'MARKER', 'SUBSTANCE', ARRAY['POINT'], '水'),
+    (8, NULL, 'chilled', 'MARKER', 'SUBSTANCE', ARRAY['POINT'], '冷冻水'),
+    (9, NULL, 'elec',    'MARKER', 'SUBSTANCE', ARRAY['POINT'], '电'),
+    (10, NULL, 'supply', 'MARKER', 'POSITION',  ARRAY['POINT'], '送风/供水'),
+    (11, NULL, 'return', 'MARKER', 'POSITION',  ARRAY['POINT'], '回风/回水'),
+    (12, NULL, 'active', 'MARKER', 'MODIFIER',  ARRAY['POINT'], '有功'),
+    (13, NULL, 'total',  'MARKER', 'MODIFIER',  ARRAY['POINT'], '累计'),
+    (14, NULL, 'fan',    'MARKER', 'EQUIP',     ARRAY['EQUIP'], '风机');
+
+INSERT INTO brick_mapping (id, entity_kind, required_markers, equip_type, brick_class, priority) VALUES
+    (101, 'POINT', ARRAY['supply','air','temp','sensor'], NULL, 'Supply_Air_Temperature_Sensor', 100),
+    (102, 'POINT', ARRAY['return','air','temp','sensor'], NULL, 'Return_Air_Temperature_Sensor', 100),
+    (103, 'POINT', ARRAY['supply','air','temp','sp'], NULL, 'Supply_Air_Temperature_Setpoint', 100),
+    (104, 'POINT', ARRAY['supply','chilled','water','temp','sensor'], NULL,
+        'Chilled_Water_Supply_Temperature_Sensor', 120),
+    (105, 'POINT', ARRAY['elec','energy','active','total','sensor'], NULL, 'Active_Energy_Sensor', 120),
+    (106, 'POINT', ARRAY['run','sensor'], 'fan', 'Fan_Status', 110),
+    (201, 'EQUIP', ARRAY['fan'], NULL, 'Fan', 100);
+
+INSERT INTO unit_def (code, symbol, quantity, si_factor, si_offset) VALUES
+    ('degC', '°C', 'temp', 1, 273.15),
+    ('kWh', 'kWh', 'energy', 3600000, 0),
+    ('kW', 'kW', 'power', 1000, 0);

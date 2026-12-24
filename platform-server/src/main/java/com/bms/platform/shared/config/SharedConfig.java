@@ -1,6 +1,7 @@
 package com.bms.platform.shared.config;
 
 import com.bms.platform.shared.id.SnowflakeIdGenerator;
+import com.bms.platform.shared.json.JsonSchemaValidator;
 import com.bms.platform.shared.web.IdempotencyStore;
 import com.bms.platform.shared.web.InMemoryIdempotencyStore;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,5 +27,13 @@ public class SharedConfig {
             @Value("${bms.id.worker-id:0}") long workerId,
             @Value("${bms.id.datacenter-id:0}") long datacenterId) {
         return new SnowflakeIdGenerator(workerId, datacenterId);
+    }
+
+    /**
+     * JSONB 字段的 Schema 校验器：Schema 来自 contracts/schemas（构建时复制到 classpath:schemas/）。
+     */
+    @Bean
+    public JsonSchemaValidator jsonSchemaValidator() {
+        return new JsonSchemaValidator(JsonSchemaValidator.classpath("schemas"));
     }
 }

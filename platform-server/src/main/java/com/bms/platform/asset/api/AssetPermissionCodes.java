@@ -26,6 +26,12 @@ public final class AssetPermissionCodes {
     /** 维护语义关系。 */
     public static final String RELATION_WRITE = "ast:relation:write";
 
+    /** 查看点位与字典（/points、/tag-defs、/units）。 */
+    public static final String POINT_READ = "ast:point:read";
+
+    /** 维护点位与标签。 */
+    public static final String POINT_WRITE = "ast:point:write";
+
     private AssetPermissionCodes() {
     }
 }

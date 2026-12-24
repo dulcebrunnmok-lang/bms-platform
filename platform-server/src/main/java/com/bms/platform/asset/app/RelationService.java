@@ -22,8 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 语义关系（domain-model 5.2）：只存树结构以外的关系（FEEDS / SERVES / CONTROLS）。
  *
- * <p>关系两端的实体必须属于当前项目（不变量 8）。POINT 类型的点位由 T12 落地，
- * 当前无法校验点位是否存在，只允许具备整个项目数据权限的用户创建，避免越权引用。
+ * <p>关系两端的实体必须属于当前项目（不变量 8）。SPACE / EQUIPMENT / POINT 都按数据权限校验可见性。
  */
 @Service
 public class RelationService {
@@ -34,15 +33,19 @@ public class RelationService {
 
     private final EquipmentService equipmentService;
 
+    private final PointService pointService;
+
     private final AssetAccessGuard accessGuard;
 
     private final SnowflakeIdGenerator idGenerator;
 
     public RelationService(EntityRelationMapper relationMapper, SpaceService spaceService,
-            EquipmentService equipmentService, AssetAccessGuard accessGuard, SnowflakeIdGenerator idGenerator) {
+            EquipmentService equipmentService, PointService pointService, AssetAccessGuard accessGuard,
+            SnowflakeIdGenerator idGenerator) {
         this.relationMapper = relationMapper;
         this.spaceService = spaceService;
         this.equipmentService = equipmentService;
+        this.pointService = pointService;
         this.accessGuard = accessGuard;
         this.idGenerator = idGenerator;
     }
@@ -60,7 +63,8 @@ public class RelationService {
         if (!accessGuard.hasWholeProject(projectId)) {
             List<Long> spaceIds = spaceService.visibleSpaceIds(projectId);
             List<Long> equipmentIds = equipmentService.visibleEquipmentIds(projectId);
-            if (spaceIds.isEmpty() && equipmentIds.isEmpty()) {
+            List<Long> pointIds = pointService.visiblePointIds(projectId);
+            if (spaceIds.isEmpty() && equipmentIds.isEmpty() && pointIds.isEmpty()) {
                 return PageResult.empty(params);
             }
             wrapper.and(nested -> {
@@ -76,6 +80,14 @@ public class RelationService {
                     }
                     nested.and(equipment -> equipment.eq(EntityRelationEntity::getSrcKind, EntityKind.EQUIPMENT)
                             .in(EntityRelationEntity::getSrcId, equipmentIds));
+                    first = false;
+                }
+                if (!pointIds.isEmpty()) {
+                    if (!first) {
+                        nested.or();
+                    }
+                    nested.and(point -> point.eq(EntityRelationEntity::getSrcKind, EntityKind.POINT)
+                            .in(EntityRelationEntity::getSrcId, pointIds));
                 }
             });
         }
@@ -132,7 +144,7 @@ public class RelationService {
         relationMapper.deleteById(id);
     }
 
-    /** 校验关系端点：SPACE / EQUIPMENT 必须可见；POINT 待 T12 点位落地后补充存在性校验。 */
+    /** 校验关系端点：实体必须存在且在当前用户可见范围内。 */
     private void requireReference(long projectId, EntityKind kind, long id) {
         if (kind == EntityKind.SPACE) {
             spaceService.requireVisibleSpace(projectId, id);
@@ -142,9 +154,8 @@ public class RelationService {
             equipmentService.requireVisibleEquipment(projectId, id);
             return;
         }
-        if (!accessGuard.hasWholeProject(projectId)) {
-            throw new BizException(AssetErrorCode.RELATION_INVALID,
-                    "点位的语义关系暂只支持具备整个项目数据权限的用户");
+        if (kind == EntityKind.POINT) {
+            pointService.requireVisiblePoint(projectId, id);
         }
     }
 

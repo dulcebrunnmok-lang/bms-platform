@@ -9,6 +9,14 @@ java {
     }
 }
 
+// JSONB 字段的 Schema 校验以 contracts/schemas 为唯一来源（domain-model 1.2），
+// 构建时复制到 classpath:schemas/ 下，运行时由 JsonSchemaValidator.classpath("schemas") 加载。
+tasks.processResources {
+    from(rootProject.file("contracts/schemas")) {
+        into("schemas")
+    }
+}
+
 dependencies {
     implementation(platform(libs.spring.boot.bom))
     implementation(project(":shared-lib"))

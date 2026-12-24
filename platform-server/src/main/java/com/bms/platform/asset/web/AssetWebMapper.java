@@ -1,12 +1,18 @@
 package com.bms.platform.asset.web;
 
 import com.bms.platform.asset.app.view.EquipmentView;
+import com.bms.platform.asset.app.view.PointView;
 import com.bms.platform.asset.app.view.RelationView;
 import com.bms.platform.asset.app.view.SpaceView;
+import com.bms.platform.asset.app.view.TagDefView;
+import com.bms.platform.asset.app.view.UnitDefView;
 import com.bms.platform.asset.web.dto.EquipmentResponse;
+import com.bms.platform.asset.web.dto.PointResponse;
 import com.bms.platform.asset.web.dto.RelationResponse;
 import com.bms.platform.asset.web.dto.SpaceNodeResponse;
 import com.bms.platform.asset.web.dto.SpaceResponse;
+import com.bms.platform.asset.web.dto.TagDefResponse;
+import com.bms.platform.asset.web.dto.UnitDefResponse;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -28,4 +34,10 @@ public interface AssetWebMapper {
     EquipmentResponse toResponse(EquipmentView view);
 
     RelationResponse toResponse(RelationView view);
+
+    PointResponse toResponse(PointView view);
+
+    TagDefResponse toResponse(TagDefView view);
+
+    UnitDefResponse toResponse(UnitDefView view);
 }

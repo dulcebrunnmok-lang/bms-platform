@@ -15,7 +15,7 @@ import java.util.Map;
 /**
  * 逻辑设备（domain-model 5.1）：安装在空间内，{@code parentId} 表示组成关系（如冷站下的冷机）。
  */
-@TableName("equipment")
+@TableName(value = "equipment", autoResultMap = true)
 public class EquipmentEntity {
 
     @TableId(type = IdType.ASSIGN_ID)

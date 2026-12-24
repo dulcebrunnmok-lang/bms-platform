@@ -15,7 +15,7 @@ import java.util.Map;
 /**
  * 空间（单表树，domain-model 4.3）：物化路径 + 深度，子树查询用前缀匹配。
  */
-@TableName("space")
+@TableName(value = "space", autoResultMap = true)
 public class SpaceEntity {
 
     @TableId(type = IdType.ASSIGN_ID)

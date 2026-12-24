@@ -26,18 +26,24 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class EquipmentService {
 
+    private static final String ENTITY_KIND_EQUIP = "EQUIP";
+
     private final EquipmentMapper equipmentMapper;
 
     private final SpaceService spaceService;
+
+    private final TagSemanticService tagSemanticService;
 
     private final AssetAccessGuard accessGuard;
 
     private final SnowflakeIdGenerator idGenerator;
 
     public EquipmentService(EquipmentMapper equipmentMapper, SpaceService spaceService,
-            AssetAccessGuard accessGuard, SnowflakeIdGenerator idGenerator) {
+            TagSemanticService tagSemanticService, AssetAccessGuard accessGuard,
+            SnowflakeIdGenerator idGenerator) {
         this.equipmentMapper = equipmentMapper;
         this.spaceService = spaceService;
+        this.tagSemanticService = tagSemanticService;
         this.accessGuard = accessGuard;
         this.idGenerator = idGenerator;
     }
@@ -100,6 +106,8 @@ public class EquipmentService {
         entity.setPlanY(command.planY());
         entity.setMarkers(toArray(command.markers()));
         entity.setTagValues(command.tagValues());
+        entity.setBrickClass(tagSemanticService.brickClass(projectId, ENTITY_KIND_EQUIP, command.markers(),
+                command.equipType()));
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         entity.setCreatedBy(actorId);
@@ -142,6 +150,9 @@ public class EquipmentService {
         if (command.tagValues() != null) {
             entity.setTagValues(command.tagValues());
         }
+        List<String> markers = entity.getMarkers() == null ? List.of() : List.of(entity.getMarkers());
+        entity.setBrickClass(tagSemanticService.brickClass(projectId, ENTITY_KIND_EQUIP, markers,
+                command.equipType()));
         entity.setUpdatedAt(OffsetDateTime.now(ZoneOffset.UTC));
         entity.setUpdatedBy(accessGuard.currentUserId());
         entity.setVersion(entity.getVersion() + 1);
@@ -160,6 +171,22 @@ public class EquipmentService {
             throw new BizException(AssetErrorCode.EQUIPMENT_HAS_CHILDREN, "设备下仍有组成设备，不能删除");
         }
         equipmentMapper.deleteById(id);
+    }
+
+    /** 指定设备类型的设备 ID（按数据权限裁剪），供点位 equipType 过滤。 */
+    public List<Long> idsByType(long projectId, String equipType) {
+        LambdaQueryWrapper<EquipmentEntity> wrapper = Wrappers.lambdaQuery(EquipmentEntity.class)
+                .eq(EquipmentEntity::getProjectId, projectId)
+                .eq(EquipmentEntity::getEquipType, equipType)
+                .select(EquipmentEntity::getId);
+        if (!accessGuard.hasWholeProject(projectId)) {
+            List<Long> visibleSpaceIds = spaceService.visibleSpaceIds(projectId);
+            if (visibleSpaceIds.isEmpty()) {
+                return List.of();
+            }
+            wrapper.in(EquipmentEntity::getSpaceId, visibleSpaceIds);
+        }
+        return equipmentMapper.selectList(wrapper).stream().map(EquipmentEntity::getId).toList();
     }
 
     /** 取设备并校验其安装空间对当前用户可见；不可见按 404 处理。 */

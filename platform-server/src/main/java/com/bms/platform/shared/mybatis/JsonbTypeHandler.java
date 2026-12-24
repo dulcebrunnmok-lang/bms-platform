@@ -2,7 +2,9 @@ package com.bms.platform.shared.mybatis;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
 import java.sql.CallableStatement;
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -41,7 +43,22 @@ public class JsonbTypeHandler<T> extends BaseTypeHandler<T> {
     @Override
     public void setNonNullParameter(PreparedStatement ps, int i, T parameter, JdbcType jdbcType)
             throws SQLException {
-        ps.setObject(i, toJson(parameter), Types.OTHER);
+        String json = toJson(parameter);
+        if (isH2(ps.getConnection())) {
+            // H2 的 JSONB 只把 byte[] 解析为 JSON；写入字符串会被存成 JSON 字符串字面量，
+            // 导致读回时多一层引号（仅测试使用 H2，生产为 PostgreSQL）。
+            ps.setBytes(i, json.getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        ps.setObject(i, json, Types.OTHER);
+    }
+
+    private static boolean isH2(Connection connection) {
+        try {
+            return connection.getMetaData().getDatabaseProductName().toLowerCase().contains("h2");
+        } catch (SQLException ex) {
+            return false;
+        }
     }
 
     @Override
