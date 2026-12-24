@@ -84,6 +84,8 @@ class BacnetDriverIntegrationTest {
         assertThat(server.writes()).hasSize(1);
         assertThat(server.writes().get(0).value()).isEqualTo(12.5f);
         assertThat(server.writes().get(0).priority()).isEqualTo(8);
+        // T31 回读确认：写入后单点读回
+        assertThat(((Number) driver.read(output)).doubleValue()).isEqualTo(12.5D);
 
         assertThatThrownBy(() -> driver.write(output, 1.0f, 7))
                 .isInstanceOf(IllegalArgumentException.class)

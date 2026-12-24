@@ -141,6 +141,11 @@ class ModbusTcpDriverIntegrationTest {
         assertThat(server.holding(6211)).isEqualTo(0x0000);
         assertThat(server.coil(1)).isTrue();
 
+        // T31 回读确认：写入后单点读回
+        assertThat(((Number) driver.read(points.get(0))).intValue()).isEqualTo(77);
+        assertThat(((Number) driver.read(points.get(1))).floatValue()).isEqualTo(1.5f);
+        assertThat(driver.read(points.get(2))).isEqualTo(1);
+
         GatewayConfig.PointConfig readOnly = point(4, 4, 1, "uint16", null, null, null);
         assertThatThrownBy(() -> driver.write(readOnly, 1, null))
                 .isInstanceOf(UnsupportedOperationException.class);

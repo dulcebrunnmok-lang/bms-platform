@@ -38,6 +38,9 @@ public class GatewayProperties {
     /** 断线缓存保留时长（超出后按时间先后淘汰）。 */
     private Duration backfillRetention = Duration.ofHours(72);
 
+    /** 调试模式：开启后收到控制指令只记录日志并返回模拟回执，不写现场设备（control-safety.md 9）。 */
+    private boolean debug;
+
     /** 数据打包。 */
     private Batch batch = new Batch();
 
@@ -225,6 +228,14 @@ public class GatewayProperties {
 
     public void setBackfillRetention(Duration backfillRetention) {
         this.backfillRetention = backfillRetention;
+    }
+
+    public boolean isDebug() {
+        return debug;
+    }
+
+    public void setDebug(boolean debug) {
+        this.debug = debug;
     }
 
     public Batch getBatch() {

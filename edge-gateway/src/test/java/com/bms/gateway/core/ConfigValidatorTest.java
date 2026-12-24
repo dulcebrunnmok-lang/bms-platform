@@ -112,6 +112,11 @@ class ConfigValidatorTest {
         }
 
         @Override
+        public Object read(GatewayConfig.PointConfig point) {
+            return null;
+        }
+
+        @Override
         public void release(GatewayConfig.PointConfig point, Integer priority) {
         }
 

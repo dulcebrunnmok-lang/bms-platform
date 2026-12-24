@@ -38,6 +38,8 @@ public final class ModbusTcpDriver implements DriverPlugin {
 
     private final Map<Long, List<Task>> tasksByDevice = new HashMap<>();
 
+    private final Map<Long, Task> taskByPoint = new HashMap<>();
+
     private final Map<Long, List<GatewayConfig.PointConfig>> invalidPoints = new HashMap<>();
 
     private List<Block> blocks = List.of();
@@ -77,6 +79,7 @@ public final class ModbusTcpDriver implements DriverPlugin {
                 invalidPoints.computeIfAbsent(point.fieldDeviceId(), key -> new ArrayList<>()).add(point);
             } else {
                 tasksByDevice.computeIfAbsent(point.fieldDeviceId(), key -> new ArrayList<>()).add(task);
+                taskByPoint.put(point.id(), task);
             }
         }
         blocks = buildBlocks();
@@ -296,6 +299,27 @@ public final class ModbusTcpDriver implements DriverPlugin {
         }
     }
 
+    @Override
+    public Object read(GatewayConfig.PointConfig point) {
+        Task task = taskByPoint.get(point.id());
+        if (task == null) {
+            throw new IllegalArgumentException("点位地址非法：" + point.id());
+        }
+        Slave slave = slaves.get(task.point().fieldDeviceId());
+        if (slave == null) {
+            throw new IllegalArgumentException("点位所属通信设备不存在：" + point.id());
+        }
+        byte[] pdu = request(slave, ModbusCodec.readRequest(slave.nextTransaction(), slave.unitId(),
+                task.function(), task.start(), task.quantity()), task.function());
+        if (isBitFunction(task.function())) {
+            boolean[] bits = ModbusCodec.decodeBits(pdu, task.quantity());
+            return bits.length > 0 && bits[0] ? 1 : 0;
+        }
+        int[] registers = ModbusCodec.decodeRegisters(pdu);
+        Block block = new Block(slave.deviceId(), task.function(), task.start(), task.quantity(), List.of(task));
+        return decode(task, block, registers, new boolean[0]);
+    }
+
     private int[] readRegisters(Slave slave, int address, int quantity) {
         byte[] pdu = request(slave, ModbusCodec.readRequest(slave.nextTransaction(), slave.unitId(),
                 ModbusCodec.FC_READ_HOLDING, address, quantity), ModbusCodec.FC_READ_HOLDING);
@@ -317,6 +341,7 @@ public final class ModbusTcpDriver implements DriverPlugin {
         slaves.values().forEach(Slave::close);
         slaves.clear();
         tasksByDevice.clear();
+        taskByPoint.clear();
         invalidPoints.clear();
         blocks = List.of();
     }

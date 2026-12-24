@@ -476,6 +476,11 @@ class GatewayAgentTest {
         }
 
         @Override
+        public Object read(GatewayConfig.PointConfig point) {
+            return values.get(point.id());
+        }
+
+        @Override
         public void release(GatewayConfig.PointConfig point, Integer priority) {
         }
 

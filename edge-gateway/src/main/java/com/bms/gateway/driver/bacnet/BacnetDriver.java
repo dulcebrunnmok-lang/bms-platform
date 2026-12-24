@@ -285,6 +285,26 @@ public final class BacnetDriver implements DriverPlugin {
     }
 
     @Override
+    public Object read(GatewayConfig.PointConfig point) {
+        PointState state = pointStates.get(point.id());
+        if (state == null) {
+            throw new IllegalArgumentException("点位地址非法：" + point.id());
+        }
+        DeviceState device = devices.get(point.fieldDeviceId());
+        if (device == null || device.address == null) {
+            throw new BacnetException("点位所属设备不可用：" + point.fieldDeviceId());
+        }
+        byte[] response = transact(device, BacnetCodec.readPropertyMultiple(nextInvokeId(), state.objectType,
+                state.instance, List.of(new BacnetCodec.PropertyRef(state.propertyId, state.arrayIndex))));
+        String error = BacnetCodec.errorText(response);
+        if (error != null) {
+            throw new BacnetException(error);
+        }
+        Map<Integer, Object> values = BacnetCodec.parseReadPropertyMultipleAck(response);
+        return values.get(state.propertyId);
+    }
+
+    @Override
     public void release(GatewayConfig.PointConfig point, Integer priority) {
         write(point, null, priority, true);
     }

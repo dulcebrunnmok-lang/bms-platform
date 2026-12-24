@@ -13,6 +13,8 @@ bms:
     status-interval: 30s
     backfill-rate-per-second: 2000
     backfill-retention: 72h
+    # 调试模式：只记录日志并返回模拟回执，不写现场设备（control-safety.md 9）
+    debug: ${BMS_GATEWAY_DEBUG:false}
     batch:
       max-points: 1000
       flush-interval: 1s

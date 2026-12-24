@@ -56,7 +56,7 @@ public final class ChannelRuntime implements AutoCloseable {
     }
 
     /** 执行一轮采集；驱动异常时整通道点位标记为 COMM_FAIL（通讯失败必须立即上报质量码变化）。 */
-    public List<PointSample> poll(long now) {
+    public synchronized List<PointSample> poll(long now) {
         long started = System.nanoTime();
         try {
             List<PointSample> samples = new ArrayList<>(driver.poll());
@@ -83,6 +83,11 @@ public final class ChannelRuntime implements AutoCloseable {
                 .min()
                 .orElse(60);
         return Math.max(1, pollSeconds) * 1000L;
+    }
+
+    /** 单点读取（T31 回读确认）：与采集共用驱动，必须串行。 */
+    public synchronized Object read(GatewayConfig.PointConfig point) {
+        return driver.read(point);
     }
 
     @Override

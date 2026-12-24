@@ -23,6 +23,9 @@ public interface DriverPlugin extends AutoCloseable {
     /** 写入点位（T31 网关端控制执行使用）。 */
     void write(GatewayConfig.PointConfig point, Object value, Integer priority);
 
+    /** 单点读取（T31 回读确认使用），不经过采集节流。 */
+    Object read(GatewayConfig.PointConfig point);
+
     /** 释放控制（BACnet 在相同优先级写入 NULL；Modbus 抛 {@link UnsupportedOperationException}）。 */
     void release(GatewayConfig.PointConfig point, Integer priority);
 

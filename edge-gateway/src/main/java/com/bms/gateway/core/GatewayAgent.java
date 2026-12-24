@@ -64,6 +64,8 @@ public final class GatewayAgent implements AutoCloseable {
 
     private final DataBatcher batcher;
 
+    private final CommandExecutor commandExecutor;
+
     private final AtomicReference<RuntimeSnapshot> snapshot = new AtomicReference<>();
 
     private final AtomicLong appliedConfigVersion = new AtomicLong();
@@ -94,6 +96,7 @@ public final class GatewayAgent implements AutoCloseable {
         this.startedAt = clock.millis();
         this.batcher = new DataBatcher(properties.getBatch().getMaxPoints(),
                 properties.getBatch().getFlushInterval().toMillis());
+        this.commandExecutor = new CommandExecutor(properties, transport, this::currentSnapshot, objectMapper, clock);
         this.scheduler = Executors.newScheduledThreadPool(3, daemonFactory());
     }
 
@@ -119,6 +122,7 @@ public final class GatewayAgent implements AutoCloseable {
         if (transport.isConnected()) {
             publishStatus(StatusBody.OFFLINE, StatusBody.REASON_SHUTDOWN);
         }
+        commandExecutor.close();
         transport.disconnect();
         scheduler.shutdownNow();
         RuntimeSnapshot current = snapshot.getAndSet(null);
@@ -150,6 +154,7 @@ public final class GatewayAgent implements AutoCloseable {
         public void connected(boolean reconnect) {
             online.set(true);
             transport.subscribe(properties.topicPrefix() + "/config", GatewayAgent.this::onConfigMessage);
+            transport.subscribe(properties.topicPrefix() + "/cmd", commandExecutor::handle);
             publishStatus(StatusBody.ONLINE, null);
             scheduler.execute(() -> pullAndApply(appliedConfigVersion.get()));
             scheduler.execute(GatewayAgent.this::backfillLoop);
@@ -497,6 +502,11 @@ public final class GatewayAgent implements AutoCloseable {
     /** 测试辅助：当前快照是否已加载。 */
     public boolean hasConfig() {
         return snapshot.get() != null;
+    }
+
+    /** 当前生效快照（控制执行读取点位与驱动）。 */
+    public RuntimeSnapshot currentSnapshot() {
+        return snapshot.get();
     }
 
     /** 测试辅助：等待异步任务完成（例如配置拉取、补传）。 */

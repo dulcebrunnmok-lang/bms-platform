@@ -27,11 +27,14 @@ public final class RuntimeSnapshot implements AutoCloseable {
 
     private final Map<Long, PointRuntime> points;
 
+    private final Map<Long, ChannelRuntime> channelByPoint;
+
     private RuntimeSnapshot(GatewayConfig config, Map<Long, ChannelRuntime> channels,
-            Map<Long, PointRuntime> points) {
+            Map<Long, PointRuntime> points, Map<Long, ChannelRuntime> channelByPoint) {
         this.config = config;
         this.channels = channels;
         this.points = points;
+        this.channelByPoint = channelByPoint;
     }
 
     public static RuntimeSnapshot build(GatewayConfig config, DriverRegistry registry, long now) {
@@ -45,6 +48,7 @@ public final class RuntimeSnapshot implements AutoCloseable {
         }
         Map<Long, ChannelRuntime> channels = new HashMap<>();
         Map<Long, PointRuntime> pointRuntimes = new HashMap<>();
+        Map<Long, ChannelRuntime> channelByPoint = new HashMap<>();
         List<DriverPlugin> opened = new ArrayList<>();
         try {
             for (GatewayConfig.ChannelConfig channel : config.channels()) {
@@ -65,13 +69,14 @@ public final class RuntimeSnapshot implements AutoCloseable {
                 channels.put(channel.id(), runtime);
                 for (GatewayConfig.PointConfig point : channelPoints) {
                     pointRuntimes.put(point.id(), new PointRuntime(point));
+                    channelByPoint.put(point.id(), runtime);
                 }
             }
         } catch (RuntimeException ex) {
             opened.forEach(DriverPlugin::close);
             throw ex;
         }
-        return new RuntimeSnapshot(config, channels, pointRuntimes);
+        return new RuntimeSnapshot(config, channels, pointRuntimes, channelByPoint);
     }
 
     public GatewayConfig config() {
@@ -88,6 +93,11 @@ public final class RuntimeSnapshot implements AutoCloseable {
 
     public PointRuntime point(long pointId) {
         return points.get(pointId);
+    }
+
+    /** 点位所属通道（控制执行时用于定位驱动）。 */
+    public ChannelRuntime channelOf(long pointId) {
+        return channelByPoint.get(pointId);
     }
 
     public int pointCount() {
