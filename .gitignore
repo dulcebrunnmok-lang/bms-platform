@@ -1,0 +1,39 @@
+# Java / Gradle
+.gradle/
+build/
+out/
+*.class
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+.pnpm-store/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# 敏感信息
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.crt
+deploy/certs/
+
+# 本地数据
+deploy/compose/data/
+*.db
+*.log
