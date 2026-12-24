@@ -5,6 +5,8 @@ import com.bms.gateway.core.ConfigClient;
 import com.bms.gateway.core.GatewayAgent;
 import com.bms.gateway.driver.DriverFactory;
 import com.bms.gateway.driver.DriverRegistry;
+import com.bms.gateway.driver.bacnet.BacnetDriverFactory;
+import com.bms.gateway.driver.modbus.ModbusTcpDriverFactory;
 import com.bms.gateway.mqtt.MqttTransport;
 import com.bms.gateway.mqtt.PahoMqttTransport;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -30,6 +32,16 @@ public class GatewayConfiguration {
     @Bean
     public Clock clock() {
         return Clock.systemUTC();
+    }
+
+    @Bean
+    public DriverFactory bacnetDriverFactory() {
+        return new BacnetDriverFactory();
+    }
+
+    @Bean
+    public DriverFactory modbusTcpDriverFactory() {
+        return new ModbusTcpDriverFactory();
     }
 
     @Bean
