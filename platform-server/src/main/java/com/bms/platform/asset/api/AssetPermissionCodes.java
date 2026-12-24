@@ -1,0 +1,31 @@
+package com.bms.platform.asset.api;
+
+/**
+ * 资产模块权限码（api-design.md 第 2 节：`{模块}:{资源}:{动作}`）。
+ *
+ * <p>权限码字典存于 {@code iam_permission} 表，新增权限码必须同时提供 Flyway 迁移脚本
+ * （见 V202612241400__asset_init.sql）。
+ */
+public final class AssetPermissionCodes {
+
+    /** 查看空间。 */
+    public static final String SPACE_READ = "ast:space:read";
+
+    /** 维护空间（创建、修改、移动、删除）。 */
+    public static final String SPACE_WRITE = "ast:space:write";
+
+    /** 查看设备。 */
+    public static final String EQUIPMENT_READ = "ast:equipment:read";
+
+    /** 维护设备。 */
+    public static final String EQUIPMENT_WRITE = "ast:equipment:write";
+
+    /** 查看语义关系。 */
+    public static final String RELATION_READ = "ast:relation:read";
+
+    /** 维护语义关系。 */
+    public static final String RELATION_WRITE = "ast:relation:write";
+
+    private AssetPermissionCodes() {
+    }
+}
