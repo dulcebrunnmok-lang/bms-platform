@@ -1,14 +1,52 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+import { useAuthStore } from '@/stores/auth'
+
+import { resolveNavigation } from './guard'
+
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
-      path: '/',
-      name: 'monitor-home',
-      component: () => import('@/modules/monitor/views/MonitorHome.vue'),
+      path: '/login',
+      name: 'login',
+      component: () => import('@/modules/auth/views/LoginView.vue'),
+      meta: { public: true, title: '登录' },
     },
+    {
+      path: '/',
+      component: () => import('@/components/AppLayout.vue'),
+      children: [
+        { path: '', redirect: { name: 'monitor' } },
+        {
+          path: 'monitor',
+          name: 'monitor',
+          component: () => import('@/modules/monitor/views/MonitorHome.vue'),
+          meta: { title: '实时监控', permission: 'rt:value:read' },
+        },
+        {
+          path: 'history',
+          name: 'history',
+          component: () => import('@/modules/monitor/views/HistoryView.vue'),
+          meta: { title: '历史曲线', permission: 'rt:value:read' },
+        },
+        {
+          path: 'forbidden',
+          name: 'forbidden',
+          component: () => import('@/modules/system/views/ForbiddenView.vue'),
+          meta: { title: '无权访问' },
+        },
+      ],
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
+})
+
+router.beforeEach((to) => resolveNavigation(to, useAuthStore()))
+
+router.afterEach((to) => {
+  const title = typeof to.meta.title === 'string' ? to.meta.title : ''
+  document.title = title === '' ? 'BMS Platform' : `${title} · BMS Platform`
 })
 
 export default router

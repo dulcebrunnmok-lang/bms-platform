@@ -1,0 +1,64 @@
+import { apiRequest } from './http'
+import type { components as AssetsComponents } from './generated/assets'
+
+export type SpaceNode = AssetsComponents['schemas']['SpaceNode']
+
+export type Equipment = AssetsComponents['schemas']['Equipment']
+
+export type Point = AssetsComponents['schemas']['Point']
+
+export interface Page<T> {
+  items: T[]
+  total: number
+  page: number
+  size: number
+}
+
+export interface PointQuery {
+  spaceId?: string
+  equipType?: string
+  markers?: string
+  semanticKey?: string
+  gatewayId?: string
+  writable?: boolean
+  page?: number
+  size?: number
+}
+
+/** 资产与语义（assets.yaml）。 */
+export const assetApi = {
+  spaceTree(spaceId?: string): Promise<SpaceNode[]> {
+    return apiRequest<SpaceNode[]>('/api/v1/spaces/tree', { query: { spaceId } })
+  },
+
+  listEquipments(params: {
+    spaceId?: string
+    equipType?: string
+    page?: number
+    size?: number
+  }): Promise<Page<Equipment>> {
+    return apiRequest<Page<Equipment>>('/api/v1/equipments', {
+      query: {
+        spaceId: params.spaceId,
+        equipType: params.equipType,
+        page: params.page ?? 1,
+        size: params.size ?? 200,
+      },
+    })
+  },
+
+  listPoints(params: PointQuery): Promise<Page<Point>> {
+    return apiRequest<Page<Point>>('/api/v1/points', {
+      query: {
+        spaceId: params.spaceId,
+        equipType: params.equipType,
+        markers: params.markers,
+        semanticKey: params.semanticKey,
+        gatewayId: params.gatewayId,
+        writable: params.writable,
+        page: params.page ?? 1,
+        size: params.size ?? 200,
+      },
+    })
+  },
+}
