@@ -1,7 +1,9 @@
 package com.bms.platform.shared.config;
 
+import com.bms.platform.shared.id.SnowflakeIdGenerator;
 import com.bms.platform.shared.web.IdempotencyStore;
 import com.bms.platform.shared.web.InMemoryIdempotencyStore;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -16,5 +18,13 @@ public class SharedConfig {
     @Bean
     public IdempotencyStore idempotencyStore() {
         return new InMemoryIdempotencyStore();
+    }
+
+    /** 全局雪花 ID（审计日志等不经过 MyBatis-Plus 自动填充的写入使用）。 */
+    @Bean
+    public SnowflakeIdGenerator snowflakeIdGenerator(
+            @Value("${bms.id.worker-id:0}") long workerId,
+            @Value("${bms.id.datacenter-id:0}") long datacenterId) {
+        return new SnowflakeIdGenerator(workerId, datacenterId);
     }
 }

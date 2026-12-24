@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
+import org.springframework.boot.actuate.autoconfigure.security.servlet.ManagementWebSecurityAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -27,7 +29,8 @@ import org.springframework.test.web.servlet.MockMvc;
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",
         "spring.datasource.password=",
-        "spring.sql.init.mode=never"
+        "spring.sql.init.mode=never",
+        "spring.flyway.enabled=false"
 })
 @AutoConfigureMockMvc
 class TenantIsolationTest {
@@ -102,7 +105,11 @@ class TenantIsolationTest {
         }
     }
 
-    @SpringBootApplication(scanBasePackages = "com.bms.platform.shared")
+    /**
+     * 只验证多租户过滤：排除 Spring Security 自动配置（T10 引入），否则匿名请求会被统一 401。
+     */
+    @SpringBootApplication(scanBasePackages = "com.bms.platform.shared",
+            exclude = {SecurityAutoConfiguration.class, ManagementWebSecurityAutoConfiguration.class})
     @MapperScan("com.bms.platform.shared.tenant.fixture")
     static class TestApplication {
     }
