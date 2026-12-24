@@ -57,6 +57,17 @@ bms:
       # M06 回执共享订阅组（mqtt-protocol.md 第 2 节）
       group: control
       qos: 1
+  alarm:
+    enabled: ${BMS_ALARM_ENABLED:true}
+    # 语义选择器缓存：新增设备后最迟在该周期内自动纳入规则
+    rule-refresh: 30s
+    comm-scan-ms: ${BMS_ALARM_COMM_SCAN_MS:10000}
+    gateway-scan-ms: ${BMS_ALARM_GATEWAY_SCAN_MS:10000}
+    consumer-enabled: ${BMS_ALARM_CONSUMER_ENABLED:true}
+    consumer-sync-ms: ${BMS_ALARM_CONSUMER_SYNC_MS:30000}
+    # 同一消费者组内多节点竞争消费，一条变化事件只处理一次
+    group: alarm
+    node-id: ${BMS_ALARM_NODE_ID:}
   tenant:
     # 不参与多租户过滤的表（Flyway 历史表）；业务表一律带 project_id，不要在此添加。
     # IAM 表例外：登录/刷新阶段没有 X-Project-Id，且 /me 需要跨项目查询，
