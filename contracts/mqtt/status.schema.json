@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/mqtt/status.schema.json",
+  "title": "状态 status",
+  "description": "网关在线状态与心跳（含遗嘱消息），主题 {p}/{gw}/status，QoS 1，Retain（mqtt-protocol.md 第 5 节）。",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "type": "object",
+  "required": ["v", "mid", "ts", "type", "body"],
+  "properties": {
+    "type": { "const": "status" },
+    "body": {
+      "type": "object",
+      "required": ["state"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["ONLINE", "OFFLINE"],
+          "description": "ONLINE 连接成功后立即发布；OFFLINE 为正常关闭或遗嘱消息。"
+        },
+        "reason": {
+          "type": ["string", "null"],
+          "enum": ["LWT", "SHUTDOWN", null],
+          "description": "OFFLINE 的原因：LWT 遗嘱消息、SHUTDOWN 主动关闭。"
+        },
+        "swVer": { "type": "string", "maxLength": 32, "description": "网关软件版本。" },
+        "appliedCfgVer": { "type": "integer", "minimum": 0, "description": "已生效的配置版本。" },
+        "clockOffsetMs": {
+          "type": "integer",
+          "description": "网关时钟与 NTP 的偏差（毫秒）。绝对值超过 2000 时产生时钟偏差告警。"
+        },
+        "uptimeS": { "type": "integer", "minimum": 0 },
+        "cpuPct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "memPct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "diskPct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "backlog": { "type": "integer", "minimum": 0, "description": "本地缓存中待补传的点数。" },
+        "channels": {
+          "type": "array",
+          "description": "各通道状态。",
+          "items": {
+            "type": "object",
+            "required": ["id", "state"],
+            "properties": {
+              "id": { "type": "integer", "minimum": 1, "description": "通道 ID。" },
+              "state": {
+                "type": "string",
+                "description": "通道状态，如 OK / FAILED。"
+              },
+              "devOk": { "type": "integer", "minimum": 0, "description": "通讯正常的通信设备数。" },
+              "devFail": { "type": "integer", "minimum": 0, "description": "通讯失败的通信设备数。" },
+              "pollCycleMs": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "通道完成一轮轮询的实际耗时，明显大于配置周期说明通道过载。"
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

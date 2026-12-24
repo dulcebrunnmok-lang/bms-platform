@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/schemas/alarm_rule.params.schema.json",
+  "title": "alarm_rule.params",
+  "description": "告警规则的阈值参数（domain-model 9.1）。按 alarm_rule.rule_type 使用相应字段：HIGH 用 high、LOW 用 low、STATE 用 stateValue、ROC 用 rocThreshold 与 rocWindowS、COMM 用 commTimeoutS。",
+  "type": "object",
+  "properties": {
+    "high": { "type": "number", "description": "HIGH 规则的上限阈值。", "$comment": "rule_type=HIGH" },
+    "low": { "type": "number", "description": "LOW 规则的下限阈值。", "$comment": "rule_type=LOW" },
+    "stateValue": {
+      "type": ["number", "boolean", "string"],
+      "description": "STATE 规则的告警状态值，如 1 表示故障。",
+      "$comment": "rule_type=STATE"
+    },
+    "rocThreshold": {
+      "type": "number",
+      "description": "ROC 规则的变化率阈值（单位/秒，取绝对值）。",
+      "$comment": "rule_type=ROC"
+    },
+    "rocWindowS": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "ROC 规则计算变化率的时间窗口（秒）。",
+      "$comment": "rule_type=ROC"
+    },
+    "commTimeoutS": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "COMM 规则判定通讯失败的时长（秒），默认 90。",
+      "$comment": "rule_type=COMM"
+    },
+    "deadband": {
+      "type": "number",
+      "minimum": 0,
+      "description": "死区：越过阈值后需回落到阈值 ± 死区之外才恢复，避免抖动。"
+    },
+    "durationS": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "持续时间：条件需要连续满足该时长才产生告警；0 表示立即产生。"
+    }
+  },
+  "additionalProperties": false,
+  "anyOf": [
+    { "required": ["high"] },
+    { "required": ["low"] },
+    { "required": ["stateValue"] },
+    { "required": ["rocThreshold"] },
+    { "required": ["commTimeoutS"] }
+  ]
+}

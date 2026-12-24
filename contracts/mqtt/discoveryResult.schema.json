@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/mqtt/discoveryResult.schema.json",
+  "title": "设备自动发现结果 discoveryResult",
+  "description": "网关分批上报设备与对象，主题 {p}/{gw}/discovery/result，QoS 1，不 Retain。结果只进入暂存区，需人工采纳后才生成正式配置（mqtt-protocol.md 第 8 节）。",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "type": "object",
+  "required": ["v", "mid", "ts", "type", "body"],
+  "properties": {
+    "type": { "const": "discoveryResult" },
+    "body": {
+      "type": "object",
+      "required": ["reqId", "channelId", "final", "devices"],
+      "properties": {
+        "reqId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "对应 discovery 请求的 reqId。" },
+        "channelId": { "type": "integer", "minimum": 1 },
+        "final": {
+          "type": "boolean",
+          "description": "true 表示本次发现已结束，不会再有后续批次。"
+        },
+        "devices": {
+          "type": "array",
+          "description": "本批次发现的设备。",
+          "items": {
+            "type": "object",
+            "required": ["instance"],
+            "properties": {
+              "instance": { "type": "integer", "minimum": 0, "maximum": 4194303, "description": "BACnet 设备实例号。" },
+              "name": { "type": "string", "description": "设备对象名。" },
+              "vendorId": { "type": "integer", "minimum": 0 },
+              "vendorName": { "type": "string" },
+              "modelName": { "type": "string" },
+              "address": { "type": "string", "description": "网络地址，如 192.168.1.5:47808。" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "objects": {
+          "type": "array",
+          "description": "本批次读取到的对象。",
+          "items": {
+            "type": "object",
+            "required": ["deviceInstance", "objectType", "instanceNo"],
+            "properties": {
+              "deviceInstance": { "type": "integer", "minimum": 0, "maximum": 4194303, "description": "所属设备实例号。" },
+              "objectType": {
+                "type": "string",
+                "enum": [
+                  "ANALOG_INPUT",
+                  "ANALOG_OUTPUT",
+                  "ANALOG_VALUE",
+                  "BINARY_INPUT",
+                  "BINARY_OUTPUT",
+                  "BINARY_VALUE",
+                  "MULTI_STATE_INPUT",
+                  "MULTI_STATE_OUTPUT",
+                  "MULTI_STATE_VALUE"
+                ]
+              },
+              "instanceNo": { "type": "integer", "minimum": 0, "description": "对象实例号。" },
+              "name": { "type": "string", "description": "对象名。" },
+              "description": { "type": "string", "description": "对象描述。" },
+              "unit": { "type": "string", "description": "单位，引用 unit_def.code，如 degC。" }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,211 @@
+openapi: 3.1.0
+info:
+  title: BMS Platform 公共契约组件
+  version: 1.0.0
+  description: |
+    公共组件：Problem Details、分页、ID 类型、通用错误响应与鉴权方案（api-design.md 第 1、2 节）。
+    各模块文件通过 `$ref: './common.yaml#/components/...'` 引用本文件，本文件本身不定义任何路径。
+paths: {}
+
+servers:
+  - url: /api/v1
+    description: 前端接口前缀；网关接口为 /gw-api/v1（见 gateway.yaml）。各模块文件自行声明 servers。
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Access Token（30 分钟有效）。请求头 Authorization: Bearer {accessToken}。'
+    gatewayMtls:
+      type: mutualTLS
+      description: 网关接口使用双向 TLS，网关身份由客户端证书决定（8443 端口）。
+
+  parameters:
+    XProjectId:
+      name: X-Project-Id
+      in: header
+      required: true
+      description: 项目上下文。除登录和项目列表外的所有接口必须携带，服务端校验用户是否有该项目权限。
+      schema:
+        $ref: '#/components/schemas/Id'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: 幂等键。所有产生副作用的创建类接口支持；控制接口必须携带。
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    PageQuery:
+      name: page
+      in: query
+      description: 页码，从 1 开始。
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    SizeQuery:
+      name: size
+      in: query
+      description: 每页条数，默认 20，最大 200。
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 20
+    SortQuery:
+      name: sort
+      in: query
+      description: 排序，格式 `field,asc|desc`。
+      schema:
+        type: string
+        example: createdAt,desc
+    CursorQuery:
+      name: cursor
+      in: query
+      description: 游标分页的位置；首次请求不传。
+      schema:
+        type: string
+
+  schemas:
+    Id:
+      type: string
+      pattern: '^[0-9]{1,19}$'
+      description: 雪花 ID。REST 一律以字符串传输（超出 JS 数字安全整数范围）。
+      examples: ['100001']
+    DateTime:
+      type: string
+      format: date-time
+      description: ISO 8601 UTC 时间，如 2025-01-01T00:00:00Z。
+    EpochMillis:
+      type: integer
+      minimum: 0
+      description: Unix 毫秒时间戳（UTC），仅用于时序数据数组。
+    Quality:
+      type: integer
+      minimum: 0
+      maximum: 511
+      description: 质量码位掩码（domain-model 7.3），0 表示正常。
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    ProblemDetails:
+      type: object
+      description: RFC 9457 Problem Details，扩展 code、traceId、errors。
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          default: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          pattern: '^(IAM|AST|RT|CTL|ALM|ENG|SCH|GFX|RPT|OPS|AI)-[0-9]{3}$'
+          description: 业务错误码，格式 `{模块缩写}-{三位数字}`。
+        detail:
+          type: string
+        traceId:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+    PageMetadata:
+      type: object
+      required: [total, page, size]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+    CursorMetadata:
+      type: object
+      properties:
+        nextCursor:
+          type: [string, 'null']
+          description: 为 null 或省略表示没有更多数据。
+    AsyncTaskRef:
+      type: object
+      required: [taskId]
+      properties:
+        taskId:
+          $ref: '#/components/schemas/Id'
+    TaskStatus:
+      type: object
+      required: [taskId, status]
+      properties:
+        taskId:
+          $ref: '#/components/schemas/Id'
+        status:
+          type: string
+          enum: [PENDING, RUNNING, SUCCESS, FAILED]
+        progress:
+          type: number
+          minimum: 0
+          maximum: 1
+        result:
+          type: object
+          description: 任务结果，如导出文件的下载地址。
+          additionalProperties: true
+        error:
+          type: [string, 'null']
+
+  responses:
+    BadRequest:
+      description: 参数格式错误（400）。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Unauthorized:
+      description: 未登录或 Token 失效（401）。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Forbidden:
+      description: 没有功能权限或数据权限（403）。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    NotFound:
+      description: 资源不存在，或资源属于其他项目（404，不暴露资源是否存在）。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Conflict:
+      description: 冲突，如乐观锁版本冲突、编码重复、状态不允许（409）。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    UnprocessableEntity:
+      description: 业务规则校验失败，如违反领域不变量、控制被拒绝（422）。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    TooManyRequests:
+      description: 限流（429）。
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'

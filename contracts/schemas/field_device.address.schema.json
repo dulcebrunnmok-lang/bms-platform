@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/schemas/field_device.address.schema.json",
+  "title": "field_device.address",
+  "description": "通信设备协议地址（domain-model 6.3）。按所属通道的 protocol 选择对应分支。",
+  "oneOf": [
+    { "$ref": "#/$defs/bacnet" },
+    { "$ref": "#/$defs/modbus" },
+    { "$ref": "#/$defs/dlt645" }
+  ],
+  "$defs": {
+    "bacnet": {
+      "title": "BACnet 设备地址",
+      "type": "object",
+      "required": ["deviceInstance"],
+      "properties": {
+        "deviceInstance": { "type": "integer", "minimum": 0, "maximum": 4194303, "description": "BACnet 设备实例号。" },
+        "networkAddress": { "type": "string", "description": "网络地址，如 192.168.1.5:47808。" },
+        "maxApdu": { "type": "integer", "minimum": 50, "maximum": 480, "description": "最大 APDU 长度，用于调整批量读取粒度。" }
+      },
+      "additionalProperties": false
+    },
+    "modbus": {
+      "title": "Modbus 从站地址",
+      "type": "object",
+      "required": ["slaveId"],
+      "properties": {
+        "slaveId": { "type": "integer", "minimum": 0, "maximum": 247, "description": "从站号；TCP 场景通常为 1。" },
+        "host": { "type": "string", "description": "从站 IP，仅当与通道配置的网关地址不同时填写。" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+      },
+      "additionalProperties": false
+    },
+    "dlt645": {
+      "title": "DL/T645 表地址",
+      "type": "object",
+      "required": ["meterAddress"],
+      "properties": {
+        "meterAddress": {
+          "type": "string",
+          "pattern": "^[0-9]{12}$",
+          "description": "12 位表地址（BCD 编码）。"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

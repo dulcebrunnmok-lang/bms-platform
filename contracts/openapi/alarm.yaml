@@ -1,0 +1,672 @@
+openapi: 3.1.0
+info:
+  title: BMS Platform · 告警接口（M07）
+  version: 1.0.0
+  description: |
+    告警规则（含语义选择器与预览）、活动与历史告警、确认关闭、通知策略与告警屏蔽（api-design.md M07，domain-model 9.1~9.2）。
+    规则参数的 JSONB 结构见 contracts/schemas/alarm_rule.selector.schema.json 与 alarm_rule.params.schema.json。
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Alarm
+    description: 告警规则、事件与通知。
+
+paths:
+  /alarm-rules:
+    get:
+      tags: [Alarm]
+      summary: 告警规则列表
+      operationId: listAlarmRules
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: enabled
+          in: query
+          schema:
+            type: boolean
+        - name: ruleType
+          in: query
+          schema:
+            type: string
+            enum: [HIGH, LOW, STATE, COMM, ROC]
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlarmRulePage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Alarm]
+      summary: 创建告警规则
+      operationId: createAlarmRule
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlarmRuleUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlarmRule'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /alarm-rules/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Alarm]
+      summary: 告警规则详情
+      operationId: getAlarmRule
+      responses:
+        '200':
+          description: 规则。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlarmRule'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [Alarm]
+      summary: 修改告警规则
+      operationId: updateAlarmRule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlarmRuleUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlarmRule'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Alarm]
+      summary: 删除告警规则
+      operationId: deleteAlarmRule
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /alarm-rules/{id}:preview:
+    post:
+      tags: [Alarm]
+      summary: 预览语义选择器匹配到的点位
+      operationId: previewAlarmRule
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: 匹配结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RulePreview'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /alarms/active:
+    get:
+      tags: [Alarm]
+      summary: 当前活动告警
+      operationId: listActiveAlarms
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: level
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 4
+        - name: equipId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: spaceId
+          in: query
+          description: 含子树。
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: 活动告警列表（已按数据权限过滤）。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AlarmEvent'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /alarms:
+    get:
+      tags: [Alarm]
+      summary: 历史告警（游标分页）
+      operationId: listAlarmHistory
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/CursorQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: from
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/DateTime'
+        - name: to
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/DateTime'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ACTIVE_UNACK, ACTIVE_ACK, CLEARED_UNACK, CLOSED]
+        - name: pointId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: 游标分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlarmEventCursorPage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /alarms/{id}:ack:
+    post:
+      tags: [Alarm]
+      summary: 确认告警
+      operationId: ackAlarm
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlarmHandleNote'
+      responses:
+        '200':
+          description: 已确认。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlarmEvent'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /alarms:batch-ack:
+    post:
+      tags: [Alarm]
+      summary: 批量确认告警
+      operationId: batchAckAlarms
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  maxItems: 200
+                  items:
+                    $ref: './common.yaml#/components/schemas/Id'
+                note:
+                  type: string
+      responses:
+        '200':
+          description: 处理结果。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [succeeded, failed]
+                properties:
+                  succeeded:
+                    type: integer
+                  failed:
+                    type: integer
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /alarms/{id}:close:
+    post:
+      tags: [Alarm]
+      summary: 关闭告警
+      operationId: closeAlarm
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlarmHandleNote'
+      responses:
+        '200':
+          description: 已关闭。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlarmEvent'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /notify-policies:
+    get:
+      tags: [Alarm]
+      summary: 通知策略列表
+      operationId: listNotifyPolicies
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      responses:
+        '200':
+          description: 通知策略列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NotifyPolicy'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Alarm]
+      summary: 创建通知策略
+      operationId: createNotifyPolicy
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotifyPolicyUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotifyPolicy'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /notify-policies/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    put:
+      tags: [Alarm]
+      summary: 修改通知策略
+      operationId: updateNotifyPolicy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotifyPolicyUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotifyPolicy'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Alarm]
+      summary: 删除通知策略
+      operationId: deleteNotifyPolicy
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /alarm-shelves:
+    get:
+      tags: [Alarm]
+      summary: 告警屏蔽列表
+      operationId: listAlarmShelves
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: active
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: 屏蔽列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AlarmShelf'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Alarm]
+      summary: 创建告警屏蔽（检修期间，到期自动解除）
+      operationId: createAlarmShelf
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlarmShelfUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlarmShelf'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /alarm-shelves/{id}:
+    delete:
+      tags: [Alarm]
+      summary: 提前解除屏蔽
+      operationId: deleteAlarmShelf
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '204':
+          description: 已解除。
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: './common.yaml#/components/securitySchemes/bearerAuth'
+  parameters:
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+  schemas:
+    AlarmHandleNote:
+      type: object
+      properties:
+        note:
+          type: string
+          maxLength: 500
+    AlarmRule:
+      type: object
+      required: [id, name, scopeKind, ruleType, params, level, enabled]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        scopeKind:
+          type: string
+          enum: [POINT, SELECTOR]
+        pointId:
+          $ref: './common.yaml#/components/schemas/Id'
+        selector:
+          type: object
+          additionalProperties: true
+          description: 语义选择器，结构见 contracts/schemas/alarm_rule.selector.schema.json。
+        ruleType:
+          type: string
+          enum: [HIGH, LOW, STATE, COMM, ROC]
+        params:
+          type: object
+          additionalProperties: true
+          description: 阈值参数，结构见 contracts/schemas/alarm_rule.params.schema.json。
+        level:
+          type: integer
+          minimum: 1
+          maximum: 4
+          description: 1 紧急、2 重要、3 一般、4 提示。
+        notifyPolicyId:
+          $ref: './common.yaml#/components/schemas/Id'
+        enabled:
+          type: boolean
+        matchedPointCount:
+          type: integer
+          description: 选择器当前匹配到的点位数（由服务端计算）。
+        version:
+          type: integer
+    AlarmRuleUpsert:
+      type: object
+      required: [name, scopeKind, ruleType, params, level]
+      properties:
+        name:
+          type: string
+          maxLength: 128
+        scopeKind:
+          type: string
+          enum: [POINT, SELECTOR]
+        pointId:
+          $ref: './common.yaml#/components/schemas/Id'
+        selector:
+          type: object
+          additionalProperties: true
+        ruleType:
+          type: string
+          enum: [HIGH, LOW, STATE, COMM, ROC]
+        params:
+          type: object
+          additionalProperties: true
+        level:
+          type: integer
+          minimum: 1
+          maximum: 4
+        notifyPolicyId:
+          $ref: './common.yaml#/components/schemas/Id'
+        enabled:
+          type: boolean
+        version:
+          type: integer
+    AlarmRulePage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AlarmRule'
+    RulePreview:
+      type: object
+      required: [ruleId, matchedCount, points]
+      properties:
+        ruleId:
+          $ref: './common.yaml#/components/schemas/Id'
+        matchedCount:
+          type: integer
+        points:
+          type: array
+          items:
+            type: object
+            required: [pointId, code, semanticKey]
+            properties:
+              pointId:
+                $ref: './common.yaml#/components/schemas/Id'
+              code:
+                type: string
+              semanticKey:
+                type: string
+              equipId:
+                $ref: './common.yaml#/components/schemas/Id'
+    AlarmEvent:
+      type: object
+      required: [id, ruleId, pointId, level, status, triggeredAt]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        ruleId:
+          $ref: './common.yaml#/components/schemas/Id'
+        pointId:
+          $ref: './common.yaml#/components/schemas/Id'
+        equipId:
+          $ref: './common.yaml#/components/schemas/Id'
+        level:
+          type: integer
+          minimum: 1
+          maximum: 4
+        status:
+          type: string
+          enum: [ACTIVE_UNACK, ACTIVE_ACK, CLEARED_UNACK, CLOSED]
+        triggerValue:
+          type: [number, 'null']
+        triggeredAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        clearedAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        ackedAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        ackedBy:
+          $ref: './common.yaml#/components/schemas/Id'
+        closedAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        suppressedBy:
+          $ref: './common.yaml#/components/schemas/Id'
+          description: 被哪个父告警抑制。
+        occurrenceCount:
+          type: integer
+          description: 合并计数。
+        source:
+          type: string
+          enum: [RULE, AI]
+        note:
+          type: string
+    AlarmEventCursorPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/CursorMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AlarmEvent'
+    NotifyPolicy:
+      type: object
+      required: [id, name, channels]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        channels:
+          type: array
+          description: 通知渠道，通过适配器接口扩展。
+          items:
+            type: object
+            required: [kind]
+            properties:
+              kind:
+                type: string
+                enum: [IN_APP, SMS, WECOM, DINGTALK]
+              targets:
+                type: array
+                items:
+                  type: string
+        escalateAfterMinutes:
+          type: integer
+          description: 超时未确认时通知上级（分钟）。
+        enabled:
+          type: boolean
+    NotifyPolicyUpsert:
+      type: object
+      required: [name, channels]
+      properties:
+        name:
+          type: string
+        channels:
+          type: array
+          items:
+            type: object
+            required: [kind]
+            properties:
+              kind:
+                type: string
+                enum: [IN_APP, SMS, WECOM, DINGTALK]
+              targets:
+                type: array
+                items:
+                  type: string
+        escalateAfterMinutes:
+          type: integer
+        enabled:
+          type: boolean
+    AlarmShelf:
+      type: object
+      required: [id, beginsAt, endsAt]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        pointIds:
+          type: array
+          items:
+            $ref: './common.yaml#/components/schemas/Id'
+        equipIds:
+          type: array
+          items:
+            $ref: './common.yaml#/components/schemas/Id'
+        reason:
+          type: string
+        beginsAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        endsAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        createdBy:
+          $ref: './common.yaml#/components/schemas/Id'
+    AlarmShelfUpsert:
+      type: object
+      required: [beginsAt, endsAt, reason]
+      properties:
+        pointIds:
+          type: array
+          items:
+            $ref: './common.yaml#/components/schemas/Id'
+        equipIds:
+          type: array
+          items:
+            $ref: './common.yaml#/components/schemas/Id'
+        reason:
+          type: string
+        beginsAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        endsAt:
+          $ref: './common.yaml#/components/schemas/DateTime'

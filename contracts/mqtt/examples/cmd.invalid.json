@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "mid": "01J8Z5B3C7D1E5F9G3H7J1K5M9",
+  "ts": 1735689601200,
+  "type": "cmd",
+  "body": {
+    "cmdId": 880001,
+    "pointId": 100020,
+    "action": "WRITE",
+    "priority": 3,
+    "expireAt": 1735689630000
+  }
+}

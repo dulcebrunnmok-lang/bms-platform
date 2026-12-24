@@ -1,0 +1,177 @@
+openapi: 3.1.0
+info:
+  title: BMS Platform · 实时与历史查询接口（M05）
+  version: 1.0.0
+  description: |
+    实时值、历史曲线查询与异步导出（api-design.md M05 与 3.1 节，domain-model 10.5 的精度自动选择）。
+    时序数据只通过 TimeSeriesRepository 访问。
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Realtime
+    description: 实时值与历史曲线。
+
+paths:
+  /rt/values:
+    post:
+      tags: [Realtime]
+      summary: 批量读取实时值
+      operationId: getRealtimeValues
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RealtimeValuesRequest'
+      responses:
+        '200':
+          description: 与请求点位顺序无关的 [pointId, ts, value, quality] 数组；无权访问的点位不返回。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PointValueTuple'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /ts/query:
+    post:
+      tags: [Realtime]
+      summary: 历史曲线查询
+      description: |
+        精度为 AUTO 时按 domain-model 10.5 自动选择；指定精度导致超过 maxPoints 时自动升到更粗的精度，
+        并在响应的 resolution 中返回实际使用的精度。
+      operationId: queryTimeSeries
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TimeSeriesQuery'
+      responses:
+        '200':
+          description: 查询结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeSeriesResult'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /ts/export:
+    post:
+      tags: [Realtime]
+      summary: 异步导出历史数据为 CSV
+      operationId: exportTimeSeries
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TimeSeriesQuery'
+      responses:
+        '202':
+          description: 已接受，返回异步任务 ID。
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/AsyncTaskRef'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: './common.yaml#/components/securitySchemes/bearerAuth'
+  schemas:
+    PointValueTuple:
+      type: array
+      description: '[pointId, ts, value, quality]，ts 为 Unix 毫秒时间戳。'
+      minItems: 4
+      maxItems: 4
+      prefixItems:
+        - $ref: './common.yaml#/components/schemas/Id'
+        - $ref: './common.yaml#/components/schemas/EpochMillis'
+        - type: [number, 'null']
+        - $ref: './common.yaml#/components/schemas/Quality'
+      items: false
+    RealtimeValuesRequest:
+      type: object
+      required: [pointIds]
+      properties:
+        pointIds:
+          type: array
+          maxItems: 2000
+          items:
+            $ref: './common.yaml#/components/schemas/Id'
+    TimeSeriesQuery:
+      type: object
+      required: [pointIds, from, to]
+      properties:
+        pointIds:
+          type: array
+          maxItems: 50
+          items:
+            $ref: './common.yaml#/components/schemas/Id'
+        from:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        to:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        resolution:
+          type: string
+          enum: [AUTO, RAW, 1m, 15m, 1h, 1d]
+          default: AUTO
+        agg:
+          type: string
+          enum: [AVG, MIN, MAX, FIRST, LAST]
+          description: 仅在使用降采样数据时生效。
+        maxPoints:
+          type: integer
+          minimum: 1
+          maximum: 5000
+          default: 2000
+    TimeSeriesSeries:
+      type: object
+      required: [pointId, data]
+      properties:
+        pointId:
+          $ref: './common.yaml#/components/schemas/Id'
+        unit:
+          type: string
+        data:
+          type: array
+          description: '[ts, value, quality] 数组。'
+          items:
+            type: array
+            minItems: 3
+            maxItems: 3
+            prefixItems:
+              - $ref: './common.yaml#/components/schemas/EpochMillis'
+              - type: [number, 'null']
+              - $ref: './common.yaml#/components/schemas/Quality'
+            items: false
+    TimeSeriesResult:
+      type: object
+      required: [resolution, series]
+      properties:
+        resolution:
+          type: string
+          enum: [RAW, 1m, 15m, 1h, 1d]
+          description: 实际使用的精度。
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimeSeriesSeries'

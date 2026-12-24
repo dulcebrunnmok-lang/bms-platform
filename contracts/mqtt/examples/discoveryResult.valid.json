@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "mid": "01J8ZA8H3J6K5M8N3P6Q1R5S7T",
+  "ts": 1735689620000,
+  "type": "discoveryResult",
+  "body": {
+    "reqId": "disc-20250101-0001",
+    "channelId": 2001,
+    "final": false,
+    "devices": [
+      {
+        "instance": 1001,
+        "name": "AHU-03-DDC",
+        "vendorId": 10,
+        "vendorName": "Example Controls",
+        "modelName": "DDC-32",
+        "address": "192.168.1.5:47808"
+      }
+    ],
+    "objects": [
+      {
+        "deviceInstance": 1001,
+        "objectType": "ANALOG_INPUT",
+        "instanceNo": 3,
+        "name": "SAT",
+        "description": "送风温度",
+        "unit": "degC"
+      }
+    ]
+  }
+}

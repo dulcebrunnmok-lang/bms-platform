@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "mid": "01J8Z9F7G2H5J4K7M2N5P9Q4R6",
+  "ts": 1735689610000,
+  "type": "discovery",
+  "body": {
+    "channelId": 2001,
+    "kind": "MODBUS_SCAN",
+    "reqId": "disc-20250101-0001"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "mid": "01J8Z4A2B6C9D3E7F1G5H8J2K4",
+  "ts": 1735689601000,
+  "type": "status",
+  "body": {
+    "state": "ONLINE",
+    "swVer": "1.0.3",
+    "appliedCfgVer": 42,
+    "clockOffsetMs": -35,
+    "uptimeS": 86400,
+    "cpuPct": 12.5,
+    "memPct": 41.0,
+    "diskPct": 23.0,
+    "backlog": 0,
+    "channels": [
+      { "id": 2001, "state": "OK", "devOk": 18, "devFail": 1, "pollCycleMs": 4200 }
+    ]
+  }
+}

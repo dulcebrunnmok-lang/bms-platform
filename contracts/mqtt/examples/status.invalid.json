@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "mid": "01J8Z4A2B6C9D3E7F1G5H8J2K4",
+  "ts": 1735689601000,
+  "type": "status",
+  "body": {
+    "state": "UNKNOWN",
+    "channels": []
+  }
+}

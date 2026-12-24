@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/mqtt/discovery.schema.json",
+  "title": "设备自动发现请求 discovery",
+  "description": "平台发起设备自动发现，主题 {p}/{gw}/discovery，QoS 1，不 Retain（mqtt-protocol.md 第 8 节）。",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "type": "object",
+  "required": ["v", "mid", "ts", "type", "body"],
+  "properties": {
+    "type": { "const": "discovery" },
+    "body": {
+      "type": "object",
+      "required": ["channelId", "kind", "reqId"],
+      "properties": {
+        "channelId": { "type": "integer", "minimum": 1, "description": "执行发现的通道 ID。" },
+        "kind": {
+          "type": "string",
+          "enum": ["BACNET_WHOIS"],
+          "description": "一期只支持 BACnet Who-Is；Modbus 没有标准发现机制。"
+        },
+        "params": {
+          "type": "object",
+          "description": "发现参数。",
+          "properties": {
+            "lowLimit": { "type": "integer", "minimum": 0, "maximum": 4194303, "description": "设备实例号下界。" },
+            "highLimit": { "type": "integer", "minimum": 0, "maximum": 4194303, "description": "设备实例号上界。" }
+          },
+          "additionalProperties": true
+        },
+        "reqId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "请求 ID，同一次发现的多次结果上报共用同一个 reqId。"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/mqtt/data.schema.json",
+  "title": "上行数据 data",
+  "description": "点位数据（实时与补传），主题 {p}/{gw}/data，QoS 1，不 Retain（mqtt-protocol.md 第 4 节）。",
+  "allOf": [
+    { "$ref": "envelope.schema.json" }
+  ],
+  "type": "object",
+  "required": ["v", "mid", "ts", "type", "body"],
+  "properties": {
+    "type": { "const": "data" },
+    "body": {
+      "type": "object",
+      "required": ["cfgVer", "bf", "pts"],
+      "properties": {
+        "cfgVer": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "生成数据时使用的网关配置版本。M04 丢弃不属于该网关或已停用点位的数据并计数。"
+        },
+        "bf": {
+          "type": "boolean",
+          "description": "补传标记。true 表示断线恢复后的补传批次，所有点位的 q 同时带 BACKFILL 位。"
+        },
+        "pts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000,
+          "description": "点位读数数组，每项为 [pointId, ts, val, q]，最多 1000 项。",
+          "items": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "description": "pointId，雪花 ID。"
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "description": "设备侧采样时间，Unix 毫秒时间戳（UTC）。"
+              },
+              {
+                "type": ["number", "null"],
+                "description": "已换算的工程量（domain-model 修订 A1）；通讯失败时为 null。"
+              },
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 511,
+                "description": "质量码位掩码（domain-model 7.3），0 表示正常。"
+              }
+            ],
+            "items": false
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

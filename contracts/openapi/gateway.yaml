@@ -1,0 +1,161 @@
+openapi: 3.1.0
+info:
+  title: BMS Platform · 网关配置接口（mTLS）
+  version: 1.0.0
+  description: |
+    网关拉取完整配置（api-design.md 网关接口，mqtt-protocol.md 第 6 节）。
+    网关身份由客户端证书确定，不接受参数指定网关；只能拉取自己的配置（领域不变量 9 的测试场景）。
+    该接口是“MQTT 通知 + HTTPS 拉取”中的拉取端，仍由网关主动发起，平台不向 OT 区开放入站端口。
+servers:
+  - url: /gw-api/v1
+security:
+  - gatewayMtls: []
+tags:
+  - name: Gateway
+    description: 网关配置拉取。
+
+paths:
+  /config:
+    get:
+      tags: [Gateway]
+      summary: 拉取网关完整配置
+      description: |
+        仅返回 enabled=true 且属于该网关的点位；响应内容较大（万级点位可达数 MB），由网关校验后原子切换。
+      operationId: getGatewayConfig
+      parameters:
+        - name: version
+          in: query
+          required: true
+          description: 网关希望获取的配置版本；与当前版本不一致时以服务端当前版本返回。
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: 完整配置。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GatewayConfig'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    gatewayMtls:
+      $ref: './common.yaml#/components/securitySchemes/gatewayMtls'
+  schemas:
+    GatewayConfig:
+      type: object
+      required: [gateway, channels, fieldDevices, points]
+      properties:
+        gateway:
+          $ref: '#/components/schemas/GatewayInfo'
+        channels:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelConfig'
+        fieldDevices:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldDeviceConfig'
+        points:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: '#/components/schemas/PointConfig'
+    GatewayInfo:
+      type: object
+      required: [id, code, name, configVersion]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        code:
+          type: string
+        name:
+          type: string
+        configVersion:
+          type: integer
+    ChannelConfig:
+      type: object
+      required: [id, name, protocol, params]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        protocol:
+          type: string
+          enum: [BACNET_IP, MODBUS_TCP, MODBUS_RTU, OPC_UA, DLT645]
+        params:
+          type: object
+          additionalProperties: true
+          description: 结构见 contracts/schemas/channel.params.schema.json。
+    FieldDeviceConfig:
+      type: object
+      required: [id, channelId, name, address]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        channelId:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        address:
+          type: object
+          additionalProperties: true
+          description: 结构见 contracts/schemas/field_device.address.schema.json。
+        defaultPollS:
+          type: integer
+    PointConfig:
+      type: object
+      required: [id, fieldDeviceId, address, valueType, enabled, writable]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        fieldDeviceId:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        valueType:
+          type: string
+          enum: [ANALOG, DIGITAL, ENUM, ACCUM]
+        address:
+          type: object
+          additionalProperties: true
+          description: 结构见 contracts/schemas/point.address.schema.json。
+        transform:
+          type: object
+          additionalProperties: true
+          description: 在网关端执行，结构见 contracts/schemas/point.transform.schema.json。
+        unit:
+          type: string
+        precision:
+          type: integer
+        validMin:
+          type: number
+        validMax:
+          type: number
+        enumMap:
+          type: object
+          additionalProperties: true
+        acquireMode:
+          type: string
+          enum: [POLL, COV]
+        pollS:
+          type: integer
+        storeDeadband:
+          type: number
+        heartbeatS:
+          type: integer
+        writable:
+          type: boolean
+        writePriority:
+          type: integer
+          minimum: 8
+          maximum: 16
+          description: BACnet 写优先级；平台永远不使用 1~7。
+        enabled:
+          type: boolean

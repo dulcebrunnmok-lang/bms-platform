@@ -1,0 +1,324 @@
+openapi: 3.1.0
+info:
+  title: BMS Platform · 控制接口（M06）
+  version: 1.0.0
+  description: |
+    写点预校验、两步确认、正式下发与指令记录（api-design.md M06、control-safety.md 第 4、5 节）。
+    写点只能经由 M06 的 api 完成，禁止在其他模块发布 MQTT 指令。
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Control
+    description: 控制指令与项目控制设置。
+
+paths:
+  /control/commands:prepare:
+    post:
+      tags: [Control]
+      summary: 预校验（返回校验结果与 confirmToken）
+      description: 执行 control-safety 校验流水线第 1~10 步，不产生指令记录。
+      operationId: prepareControlCommand
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommandIntent'
+      responses:
+        '200':
+          description: 校验结果。需要二次确认时同时返回 confirmToken（60 秒有效，一次性使用）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrepareResult'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /control/commands:
+    post:
+      tags: [Control]
+      summary: 正式下发指令
+      description: 重新执行全部校验步骤；需要二次确认的点位必须携带 confirmToken。Idempotency-Key 必须携带。
+      operationId: createControlCommand
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommandRequest'
+      responses:
+        '201':
+          description: 已受理的指令记录（PENDING 或已进入 SENT）。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControlCommand'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    get:
+      tags: [Control]
+      summary: 指令记录
+      operationId: listControlCommands
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - $ref: './common.yaml#/components/parameters/SortQuery'
+        - name: pointId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, REJECTED, SENT, SUCCESS, FAILED, TIMEOUT]
+        - name: from
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/DateTime'
+        - name: to
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/DateTime'
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControlCommandPage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /control/commands/{id}:
+    get:
+      tags: [Control]
+      summary: 指令详情与状态
+      operationId: getControlCommand
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: 指令详情。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControlCommand'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /control/settings:
+    get:
+      tags: [Control]
+      summary: 读取项目控制设置
+      operationId: getControlSettings
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      responses:
+        '200':
+          description: 控制设置。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControlSettings'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    put:
+      tags: [Control]
+      summary: 修改项目控制设置（总开关等）
+      description: 关闭或开启项目控制总开关需要 L3 级别的二次确认，并写入审计。
+      operationId: updateControlSettings
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControlSettings'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControlSettings'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: './common.yaml#/components/securitySchemes/bearerAuth'
+  parameters:
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+  schemas:
+    CommandIntent:
+      type: object
+      required: [pointId, value]
+      properties:
+        pointId:
+          $ref: './common.yaml#/components/schemas/Id'
+        value:
+          type: [number, boolean, 'null']
+          description: 目标值；RELEASE 操作使用 action 表达，value 为 null。
+        action:
+          type: string
+          enum: [WRITE, RELEASE]
+          default: WRITE
+        source:
+          type: string
+          enum: [UI, SCHEDULE, SCENE, RULE, AI, API]
+          default: UI
+    CommandRequest:
+      allOf:
+        - $ref: '#/components/schemas/CommandIntent'
+        - type: object
+          properties:
+            confirmToken:
+              type: string
+              description: 需要二次确认的点位必填；与本次点位和值绑定，只能使用一次。
+            reason:
+              type: string
+              description: L3 级别点位必填。
+    PrepareResult:
+      type: object
+      required: [allowed, pointId, targetValue, level, checks]
+      properties:
+        allowed:
+          type: boolean
+        pointId:
+          $ref: './common.yaml#/components/schemas/Id'
+        currentValue:
+          type: [number, boolean, 'null']
+        currentQuality:
+          $ref: './common.yaml#/components/schemas/Quality'
+        targetValue:
+          type: [number, boolean, 'null']
+        unit:
+          type: string
+        level:
+          type: string
+          enum: [L1, L2, L3]
+        requiresConfirm:
+          type: boolean
+        requiresReason:
+          type: boolean
+        confirmToken:
+          type: [string, 'null']
+        confirmExpiresAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        checks:
+          type: array
+          description: 校验流水线各步骤的结果（control-safety 第 4 节）。
+          items:
+            type: object
+            required: [step, name, passed]
+            properties:
+              step:
+                type: integer
+                minimum: 1
+                maximum: 11
+              name:
+                type: string
+              passed:
+                type: boolean
+              code:
+                type: string
+                pattern: '^CTL-[0-9]{3}$'
+              message:
+                type: string
+    ControlCommand:
+      type: object
+      required: [id, pointId, targetValue, source, status, requestedBy]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        pointId:
+          $ref: './common.yaml#/components/schemas/Id'
+        equipId:
+          $ref: './common.yaml#/components/schemas/Id'
+        targetValue:
+          type: [number, boolean, 'null']
+        source:
+          type: string
+          enum: [UI, SCHEDULE, SCENE, RULE, AI, API]
+        requestedBy:
+          $ref: './common.yaml#/components/schemas/Id'
+        status:
+          type: string
+          enum: [PENDING, REJECTED, SENT, SUCCESS, FAILED, TIMEOUT]
+          description: TIMEOUT 表示执行结果未知，前端提示必须是“执行结果未知，请检查现场状态”。
+        rejectReason:
+          type: [string, 'null']
+        sentAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        ackedAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        readbackValue:
+          type: [number, 'null']
+        expireAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        traceId:
+          type: string
+        reason:
+          type: [string, 'null']
+    ControlCommandPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ControlCommand'
+    ControlSettings:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+          description: 项目控制总开关；关闭后拒绝所有控制指令（含日程、场景、规则）。
+        maxCommandsPerUserPerMinute:
+          type: integer
+          default: 30
+        maxCommandsPerProjectPerSecond:
+          type: integer
+          default: 20
+        defaultBacnetPriorityUi:
+          type: integer
+          minimum: 8
+          maximum: 16
+          default: 8
+        defaultBacnetPrioritySchedule:
+          type: integer
+          minimum: 8
+          maximum: 16
+          default: 12
+        defaultBacnetPriorityRule:
+          type: integer
+          minimum: 8
+          maximum: 16
+          default: 14

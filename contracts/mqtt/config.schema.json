@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/mqtt/config.schema.json",
+  "title": "配置变更通知 config",
+  "description": "平台下发配置变更通知，主题 {p}/{gw}/config，QoS 1，Retain。网关收到后比较版本号，再通过 mTLS 调用 GET /gw-api/v1/config?version= 拉取完整配置（mqtt-protocol.md 第 6 节）。",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "type": "object",
+  "required": ["v", "mid", "ts", "type", "body"],
+  "properties": {
+    "type": { "const": "config" },
+    "body": {
+      "type": "object",
+      "required": ["version"],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "新的配置版本号（gateway.config_version）。大于已生效版本时网关才需要拉取。"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

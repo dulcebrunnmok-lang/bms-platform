@@ -1,0 +1,1764 @@
+openapi: 3.1.0
+info:
+  title: BMS Platform · 资产与语义接口（M02）
+  version: 1.0.0
+  description: |
+    空间树、逻辑设备、点位、标签字典、设备模板、语义关系、采集拓扑与设备发现（api-design.md M02 接口清单，domain-model 第 3~7 节）。
+    点位的 JSONB 字段（address、transform、write_policy）结构以 `contracts/schemas/*.json` 为准。
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Assets
+    description: 空间、设备、点位、标签、模板与语义关系。
+  - name: Topology
+    description: 网关、通道、通信设备与自动发现。
+
+paths:
+  /spaces:
+    get:
+      tags: [Assets]
+      summary: 空间列表
+      operationId: listSpaces
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: parentId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [SITE, BUILDING, FLOOR, ZONE, ROOM]
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpacePage'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Assets]
+      summary: 创建空间
+      operationId: createSpace
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpaceUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Space'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /spaces/tree:
+    get:
+      tags: [Assets]
+      summary: 整棵空间树
+      operationId: getSpaceTree
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: spaceId
+          in: query
+          description: 只返回该空间及其子树；省略时返回整棵树。
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: 空间树。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SpaceNode'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /spaces/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Assets]
+      summary: 空间详情
+      operationId: getSpace
+      responses:
+        '200':
+          description: 空间。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Space'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [Assets]
+      summary: 修改空间
+      operationId: updateSpace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpaceUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Space'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+    delete:
+      tags: [Assets]
+      summary: 删除空间
+      operationId: deleteSpace
+      responses:
+        '204':
+          description: 已删除。
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /spaces/{id}:move:
+    post:
+      tags: [Assets]
+      summary: 移动空间子树
+      description: 在同一事务中重算整棵子树的 path 与 depth。
+      operationId: moveSpace
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [newParentId]
+              properties:
+                newParentId:
+                  $ref: './common.yaml#/components/schemas/Id'
+                sortNo:
+                  type: integer
+      responses:
+        '200':
+          description: 移动后的空间。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Space'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /equipments:
+    get:
+      tags: [Assets]
+      summary: 设备列表
+      operationId: listEquipments
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: spaceId
+          in: query
+          description: 含子树。
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: equipType
+          in: query
+          schema:
+            type: string
+        - name: markers
+          in: query
+          description: 必须同时具备的标签，逗号分隔。
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EquipmentPage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Assets]
+      summary: 创建设备
+      operationId: createEquipment
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /equipments:from-template:
+    post:
+      tags: [Assets]
+      summary: 按模板创建设备并生成点位骨架
+      operationId: createEquipmentFromTemplate
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [templateId, code, name, spaceId]
+              properties:
+                templateId:
+                  $ref: './common.yaml#/components/schemas/Id'
+                code:
+                  type: string
+                name:
+                  type: string
+                spaceId:
+                  $ref: './common.yaml#/components/schemas/Id'
+                parentId:
+                  $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '201':
+          description: 已创建设备及其点位骨架。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /equipments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Assets]
+      summary: 设备详情
+      operationId: getEquipment
+      responses:
+        '200':
+          description: 设备。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [Assets]
+      summary: 修改设备
+      operationId: updateEquipment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Equipment'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+    delete:
+      tags: [Assets]
+      summary: 删除设备
+      operationId: deleteEquipment
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /equipments/{id}/completeness:
+    get:
+      tags: [Assets]
+      summary: 与模板比对，列出缺失的必需点位
+      operationId: getEquipmentCompleteness
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: 完整性检查结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Completeness'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /points:
+    get:
+      tags: [Assets]
+      summary: 点位列表（支持标签组合、语义键、设备类型、空间子树、网关、可写过滤）
+      operationId: listPoints
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: markers
+          in: query
+          description: 必须全部包含的标记标签，逗号分隔。
+          schema:
+            type: string
+        - name: semanticKey
+          in: query
+          schema:
+            type: string
+        - name: equipType
+          in: query
+          schema:
+            type: string
+        - name: spaceId
+          in: query
+          description: 含子树。
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: gatewayId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: writable
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PointPage'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Assets]
+      summary: 创建点位
+      operationId: createPoint
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PointUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Point'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /points/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Assets]
+      summary: 点位详情
+      operationId: getPoint
+      responses:
+        '200':
+          description: 点位。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Point'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [Assets]
+      summary: 修改点位（value_type 不可修改）
+      operationId: updatePoint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PointUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Point'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Assets]
+      summary: 删除点位（有历史数据的点位只能停用）
+      operationId: deletePoint
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /points:batch-import:
+    post:
+      tags: [Assets]
+      summary: 批量导入第一阶段（校验，返回报告）
+      operationId: validatePointImport
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 校验报告，含导入令牌；用户确认后再调用提交接口。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportReport'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /points:batch-import-commit:
+    post:
+      tags: [Assets]
+      summary: 批量导入第二阶段（确认提交）
+      operationId: commitPointImport
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [importToken]
+              properties:
+                importToken:
+                  type: string
+      responses:
+        '202':
+          description: 已接受，返回异步任务。
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/AsyncTaskRef'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /points:export:
+    get:
+      tags: [Assets]
+      summary: 导出点位 Excel
+      operationId: exportPoints
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: gatewayId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: spaceId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: Excel 文件。
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /points/tag-suggestions:
+    post:
+      tags: [Assets]
+      summary: 对一批点位推荐语义标签（需人工确认后写入）
+      operationId: suggestPointTags
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pointIds]
+              properties:
+                pointIds:
+                  type: array
+                  maxItems: 500
+                  items:
+                    $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: 推荐结果。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TagSuggestion'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /points/{id}/tags:
+    put:
+      tags: [Assets]
+      summary: 修改点位标签（自动重算 semanticKey 与 brickClass）
+      operationId: updatePointTags
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [markers]
+              properties:
+                markers:
+                  type: array
+                  items:
+                    type: string
+                tagValues:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Point'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /tag-defs:
+    get:
+      tags: [Assets]
+      summary: 标签字典
+      operationId: listTagDefs
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: appliesTo
+          in: query
+          schema:
+            type: string
+            enum: [POINT, EQUIP, SPACE]
+      responses:
+        '200':
+          description: 标签定义列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TagDef'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /equip-templates:
+    get:
+      tags: [Assets]
+      summary: 设备模板字典
+      operationId: listEquipTemplates
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: equipType
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 设备模板列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EquipTemplate'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /units:
+    get:
+      tags: [Assets]
+      summary: 单位字典
+      operationId: listUnits
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      responses:
+        '200':
+          description: 单位列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UnitDef'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /relations:
+    get:
+      tags: [Assets]
+      summary: 语义关系列表
+      operationId: listRelations
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: srcKind
+          in: query
+          schema:
+            type: string
+            enum: [EQUIPMENT, SPACE, POINT]
+        - name: srcId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RelationPage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Assets]
+      summary: 创建语义关系
+      operationId: createRelation
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RelationUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Relation'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /relations/{id}:
+    delete:
+      tags: [Assets]
+      summary: 删除语义关系
+      operationId: deleteRelation
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '204':
+          description: 已删除。
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /gateways:
+    get:
+      tags: [Topology]
+      summary: 网关列表
+      operationId: listGateways
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GatewayPage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Topology]
+      summary: 创建网关
+      operationId: createGateway
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GatewayUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Gateway'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+
+  /gateways/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Topology]
+      summary: 网关详情
+      operationId: getGateway
+      responses:
+        '200':
+          description: 网关。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Gateway'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [Topology]
+      summary: 修改网关
+      operationId: updateGateway
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GatewayUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Gateway'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+    delete:
+      tags: [Topology]
+      summary: 删除网关
+      operationId: deleteGateway
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /gateways/{id}/config-status:
+    get:
+      tags: [Topology]
+      summary: 配置版本 vs 已生效版本
+      operationId: getGatewayConfigStatus
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: 配置状态。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigStatus'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /gateways/{id}:discover:
+    post:
+      tags: [Topology]
+      summary: 发起设备自动发现
+      description: 结果进入暂存区，需通过 /discovery-results:adopt 人工采纳。
+      operationId: discoverGatewayDevices
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channelId, kind]
+              properties:
+                channelId:
+                  $ref: './common.yaml#/components/schemas/Id'
+                kind:
+                  type: string
+                  enum: [BACNET_WHOIS]
+                params:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '202':
+          description: 已发起，返回请求 ID。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reqId]
+                properties:
+                  reqId:
+                    type: string
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /channels:
+    get:
+      tags: [Topology]
+      summary: 通道列表
+      operationId: listChannels
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: gatewayId
+          in: query
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: 通道列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Channel'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Topology]
+      summary: 创建通道
+      operationId: createChannel
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Channel'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /channels/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    put:
+      tags: [Topology]
+      summary: 修改通道
+      operationId: updateChannel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Channel'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Topology]
+      summary: 删除通道
+      operationId: deleteChannel
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /field-devices:
+    get:
+      tags: [Topology]
+      summary: 通信设备列表
+      operationId: listFieldDevices
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: channelId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: 通信设备列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FieldDevice'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Topology]
+      summary: 创建通信设备
+      operationId: createFieldDevice
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FieldDeviceUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldDevice'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /field-devices/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    put:
+      tags: [Topology]
+      summary: 修改通信设备
+      operationId: updateFieldDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FieldDeviceUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FieldDevice'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Topology]
+      summary: 删除通信设备
+      operationId: deleteFieldDevice
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /discovery-results:
+    get:
+      tags: [Topology]
+      summary: 发现结果暂存区
+      operationId: listDiscoveryResults
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: gatewayId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: reqId
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 发现结果。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DiscoveryResult'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /discovery-results:adopt:
+    post:
+      tags: [Topology]
+      summary: 采纳发现结果，生成通信设备与点位
+      operationId: adoptDiscoveryResults
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resultIds, channelId]
+              properties:
+                resultIds:
+                  type: array
+                  items:
+                    $ref: './common.yaml#/components/schemas/Id'
+                channelId:
+                  $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '201':
+          description: 已生成通信设备与点位。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fieldDeviceIds:
+                    type: array
+                    items:
+                      $ref: './common.yaml#/components/schemas/Id'
+                  pointIds:
+                    type: array
+                    items:
+                      $ref: './common.yaml#/components/schemas/Id'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: './common.yaml#/components/securitySchemes/bearerAuth'
+  parameters:
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+  schemas:
+    Space:
+      type: object
+      required: [id, type, code, name, path, depth]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        parentId:
+          $ref: './common.yaml#/components/schemas/Id'
+        type:
+          type: string
+          enum: [SITE, BUILDING, FLOOR, ZONE, ROOM]
+        code:
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+          description: 物化路径，如 /101/205/389/。
+        depth:
+          type: integer
+        sortNo:
+          type: integer
+        areaM2:
+          type: number
+        usageType:
+          type: string
+        floorNo:
+          type: integer
+          description: 仅 FLOOR 类型；地下层为负数。
+        markers:
+          type: array
+          items:
+            type: string
+        tagValues:
+          type: object
+          additionalProperties: true
+        geometry:
+          type: object
+          additionalProperties: true
+          description: 平面图坐标系中的多边形，结构见 contracts/schemas 中的空间几何定义。
+        version:
+          type: integer
+    SpaceNode:
+      allOf:
+        - $ref: '#/components/schemas/Space'
+        - type: object
+          properties:
+            children:
+              type: array
+              items:
+                $ref: '#/components/schemas/SpaceNode'
+    SpaceUpsert:
+      type: object
+      required: [type, code, name]
+      properties:
+        parentId:
+          $ref: './common.yaml#/components/schemas/Id'
+        type:
+          type: string
+          enum: [SITE, BUILDING, FLOOR, ZONE, ROOM]
+        code:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 128
+        sortNo:
+          type: integer
+        areaM2:
+          type: number
+        usageType:
+          type: string
+        floorNo:
+          type: integer
+        markers:
+          type: array
+          items:
+            type: string
+        tagValues:
+          type: object
+          additionalProperties: true
+        version:
+          type: integer
+    SpacePage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Space'
+    Equipment:
+      type: object
+      required: [id, code, name, equipType, spaceId]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        code:
+          type: string
+        name:
+          type: string
+        equipType:
+          type: string
+        templateId:
+          $ref: './common.yaml#/components/schemas/Id'
+        spaceId:
+          $ref: './common.yaml#/components/schemas/Id'
+        parentId:
+          $ref: './common.yaml#/components/schemas/Id'
+        vendor:
+          type: string
+        model:
+          type: string
+        serialNo:
+          type: string
+        ratedPowerKw:
+          type: number
+        installDate:
+          type: string
+          format: date
+        planX:
+          type: number
+        planY:
+          type: number
+        markers:
+          type: array
+          items:
+            type: string
+        brickClass:
+          type: string
+        version:
+          type: integer
+    EquipmentUpsert:
+      type: object
+      required: [code, name, equipType, spaceId]
+      properties:
+        code:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 128
+        equipType:
+          type: string
+        templateId:
+          $ref: './common.yaml#/components/schemas/Id'
+        spaceId:
+          $ref: './common.yaml#/components/schemas/Id'
+        parentId:
+          $ref: './common.yaml#/components/schemas/Id'
+        vendor:
+          type: string
+        model:
+          type: string
+        serialNo:
+          type: string
+        ratedPowerKw:
+          type: number
+        installDate:
+          type: string
+          format: date
+        planX:
+          type: number
+        planY:
+          type: number
+        markers:
+          type: array
+          items:
+            type: string
+        tagValues:
+          type: object
+          additionalProperties: true
+        version:
+          type: integer
+    EquipmentPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Equipment'
+    Completeness:
+      type: object
+      required: [equipmentId, complete, missing]
+      properties:
+        equipmentId:
+          $ref: './common.yaml#/components/schemas/Id'
+        complete:
+          type: boolean
+        missing:
+          type: array
+          items:
+            type: object
+            required: [semanticKey, valueType, required]
+            properties:
+              semanticKey:
+                type: string
+              valueType:
+                type: string
+                enum: [ANALOG, DIGITAL, ENUM, ACCUM]
+              required:
+                type: boolean
+    Point:
+      type: object
+      required: [id, code, name, sourceType, valueType, enabled, writable]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        code:
+          type: string
+        name:
+          type: string
+        equipId:
+          $ref: './common.yaml#/components/schemas/Id'
+        spaceId:
+          $ref: './common.yaml#/components/schemas/Id'
+        sourceType:
+          type: string
+          enum: [FIELD, VIRTUAL, MANUAL, EXTERNAL]
+        valueType:
+          type: string
+          enum: [ANALOG, DIGITAL, ENUM, ACCUM]
+        fieldDeviceId:
+          $ref: './common.yaml#/components/schemas/Id'
+        address:
+          type: object
+          additionalProperties: true
+          description: 协议地址，结构见 contracts/schemas/point.address.schema.json。
+        expression:
+          type: string
+        transform:
+          type: object
+          additionalProperties: true
+          description: 换算定义，结构见 contracts/schemas/point.transform.schema.json。
+        unit:
+          type: string
+        precision:
+          type: integer
+        validMin:
+          type: number
+        validMax:
+          type: number
+        enumMap:
+          type: object
+          additionalProperties: true
+        acquireMode:
+          type: string
+          enum: [POLL, COV]
+        pollS:
+          type: integer
+        storeDeadband:
+          type: number
+        heartbeatS:
+          type: integer
+        writable:
+          type: boolean
+        writePolicy:
+          type: object
+          additionalProperties: true
+          description: 写点策略，结构见 contracts/schemas/point.write_policy.schema.json。
+        markers:
+          type: array
+          items:
+            type: string
+        tagValues:
+          type: object
+          additionalProperties: true
+        semanticKey:
+          type: string
+        brickClass:
+          type: string
+        enabled:
+          type: boolean
+        version:
+          type: integer
+    PointUpsert:
+      type: object
+      required: [code, name, sourceType, valueType]
+      properties:
+        code:
+          type: string
+          maxLength: 96
+        name:
+          type: string
+          maxLength: 128
+        equipId:
+          $ref: './common.yaml#/components/schemas/Id'
+        spaceId:
+          $ref: './common.yaml#/components/schemas/Id'
+        sourceType:
+          type: string
+          enum: [FIELD, VIRTUAL, MANUAL, EXTERNAL]
+        valueType:
+          type: string
+          enum: [ANALOG, DIGITAL, ENUM, ACCUM]
+          description: 创建后不可修改（领域不变量 1）。
+        fieldDeviceId:
+          $ref: './common.yaml#/components/schemas/Id'
+        address:
+          type: object
+          additionalProperties: true
+        expression:
+          type: string
+          maxLength: 512
+        transform:
+          type: object
+          additionalProperties: true
+        unit:
+          type: string
+        precision:
+          type: integer
+        validMin:
+          type: number
+        validMax:
+          type: number
+        enumMap:
+          type: object
+          additionalProperties: true
+        acquireMode:
+          type: string
+          enum: [POLL, COV]
+        pollS:
+          type: integer
+        storeDeadband:
+          type: number
+        heartbeatS:
+          type: integer
+        writable:
+          type: boolean
+        writePolicy:
+          type: object
+          additionalProperties: true
+        markers:
+          type: array
+          items:
+            type: string
+        tagValues:
+          type: object
+          additionalProperties: true
+        enabled:
+          type: boolean
+        version:
+          type: integer
+    PointPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Point'
+    TagSuggestion:
+      type: object
+      required: [pointId, suggestedMarkers, confidence]
+      properties:
+        pointId:
+          $ref: './common.yaml#/components/schemas/Id'
+        suggestedMarkers:
+          type: array
+          items:
+            type: string
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+    ImportReport:
+      type: object
+      required: [importToken, total, validCount, invalidCount, errors]
+      properties:
+        importToken:
+          type: string
+        total:
+          type: integer
+        validCount:
+          type: integer
+        invalidCount:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: object
+            required: [row, field, message]
+            properties:
+              row:
+                type: integer
+              field:
+                type: string
+              message:
+                type: string
+    TagDef:
+      type: object
+      required: [name, kind, tagGroup]
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [MARKER, STR, NUMBER, BOOL, REF]
+        tagGroup:
+          type: string
+          enum: [FUNCTION, QUANTITY, SUBSTANCE, POSITION, MODIFIER, EQUIP, CUSTOM]
+        appliesTo:
+          type: array
+          items:
+            type: string
+            enum: [POINT, EQUIP, SPACE]
+        labelZh:
+          type: string
+    EquipTemplate:
+      type: object
+      required: [id, equipType, name]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        equipType:
+          type: string
+        name:
+          type: string
+        markers:
+          type: array
+          items:
+            type: string
+        pointSpecs:
+          type: array
+          description: 结构见 contracts/schemas/equip_template.point_specs.schema.json。
+          items:
+            type: object
+            additionalProperties: true
+        version:
+          type: integer
+    UnitDef:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+        symbol:
+          type: string
+        quantity:
+          type: string
+        siFactor:
+          type: number
+        siOffset:
+          type: number
+    Relation:
+      type: object
+      required: [id, srcKind, srcId, relType, dstKind, dstId]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        srcKind:
+          type: string
+          enum: [EQUIPMENT, SPACE, POINT]
+        srcId:
+          $ref: './common.yaml#/components/schemas/Id'
+        relType:
+          type: string
+          enum: [FEEDS, SERVES, CONTROLS]
+        dstKind:
+          type: string
+          enum: [EQUIPMENT, SPACE, POINT]
+        dstId:
+          $ref: './common.yaml#/components/schemas/Id'
+    RelationUpsert:
+      type: object
+      required: [srcKind, srcId, relType, dstKind, dstId]
+      properties:
+        srcKind:
+          type: string
+          enum: [EQUIPMENT, SPACE, POINT]
+        srcId:
+          $ref: './common.yaml#/components/schemas/Id'
+        relType:
+          type: string
+          enum: [FEEDS, SERVES, CONTROLS]
+        dstKind:
+          type: string
+          enum: [EQUIPMENT, SPACE, POINT]
+        dstId:
+          $ref: './common.yaml#/components/schemas/Id'
+    RelationPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Relation'
+    Gateway:
+      type: object
+      required: [id, code, name, configVersion, enabled]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        code:
+          type: string
+        name:
+          type: string
+        spaceId:
+          $ref: './common.yaml#/components/schemas/Id'
+        certFingerprint:
+          type: string
+        configVersion:
+          type: integer
+          description: 网关下任何通道、通信设备或点位变更时加 1（领域不变量 9）。
+        appliedConfigVersion:
+          type: integer
+        swVersion:
+          type: string
+        lastSeenAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        enabled:
+          type: boolean
+        version:
+          type: integer
+    GatewayUpsert:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          pattern: '^[a-z0-9-]{2,32}$'
+          description: 项目内唯一，同时作为 MQTT Client ID 与主题中的 {gw}。
+        name:
+          type: string
+        spaceId:
+          $ref: './common.yaml#/components/schemas/Id'
+        certFingerprint:
+          type: string
+        enabled:
+          type: boolean
+        version:
+          type: integer
+    GatewayPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Gateway'
+    ConfigStatus:
+      type: object
+      required: [gatewayId, configVersion, appliedConfigVersion, consistent]
+      properties:
+        gatewayId:
+          $ref: './common.yaml#/components/schemas/Id'
+        configVersion:
+          type: integer
+        appliedConfigVersion:
+          type: integer
+        consistent:
+          type: boolean
+        lastAppliedAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+    Channel:
+      type: object
+      required: [id, gatewayId, name, protocol, enabled]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        gatewayId:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        protocol:
+          type: string
+          enum: [BACNET_IP, MODBUS_TCP, MODBUS_RTU, OPC_UA, DLT645]
+        params:
+          type: object
+          additionalProperties: true
+          description: 按协议定义的参数，结构见 contracts/schemas/channel.params.schema.json。
+        enabled:
+          type: boolean
+    ChannelUpsert:
+      type: object
+      required: [gatewayId, name, protocol, params]
+      properties:
+        gatewayId:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        protocol:
+          type: string
+          enum: [BACNET_IP, MODBUS_TCP, MODBUS_RTU, OPC_UA, DLT645]
+        params:
+          type: object
+          additionalProperties: true
+        enabled:
+          type: boolean
+    FieldDevice:
+      type: object
+      required: [id, channelId, name, address, enabled]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        channelId:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        address:
+          type: object
+          additionalProperties: true
+          description: 按协议定义，结构见 contracts/schemas/field_device.address.schema.json。
+        vendor:
+          type: string
+        model:
+          type: string
+        defaultPollS:
+          type: integer
+        enabled:
+          type: boolean
+    FieldDeviceUpsert:
+      type: object
+      required: [channelId, name, address]
+      properties:
+        channelId:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        address:
+          type: object
+          additionalProperties: true
+        vendor:
+          type: string
+        model:
+          type: string
+        defaultPollS:
+          type: integer
+        enabled:
+          type: boolean
+    DiscoveryResult:
+      type: object
+      required: [id, reqId, deviceInstance, adopted]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        reqId:
+          type: string
+        deviceInstance:
+          type: integer
+        deviceName:
+          type: string
+        objects:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        adopted:
+          type: boolean
+        discoveredAt:
+          $ref: './common.yaml#/components/schemas/DateTime'

@@ -1,0 +1,399 @@
+openapi: 3.1.0
+info:
+  title: BMS Platform · 报表与运维接口（M11、M12）
+  version: 1.0.0
+  description: |
+    报表模板与异步生成、已生成报表、异步任务查询，以及网关状态、采集质量与服务健康（api-design.md 第 4 节与 M11/M12 接口清单）。
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Report
+    description: 报表与异步任务。
+  - name: Ops
+    description: 运维总览。
+
+paths:
+  /report-templates:
+    get:
+      tags: [Report]
+      summary: 报表模板列表
+      operationId: listReportTemplates
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [ENERGY_DAILY, ENERGY_MONTHLY, ENERGY_YEARLY, ALARM_STAT, RUNTIME]
+      responses:
+        '200':
+          description: 模板列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReportTemplate'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Report]
+      summary: 创建报表模板
+      operationId: createReportTemplate
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportTemplateUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /report-templates/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Report]
+      summary: 报表模板详情
+      operationId: getReportTemplate
+      responses:
+        '200':
+          description: 模板。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [Report]
+      summary: 修改报表模板
+      operationId: updateReportTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportTemplateUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Report]
+      summary: 删除报表模板
+      operationId: deleteReportTemplate
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /reports:generate:
+    post:
+      tags: [Report]
+      summary: 异步生成报表
+      operationId: generateReport
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [templateId, from, to]
+              properties:
+                templateId:
+                  $ref: './common.yaml#/components/schemas/Id'
+                from:
+                  $ref: './common.yaml#/components/schemas/DateTime'
+                to:
+                  $ref: './common.yaml#/components/schemas/DateTime'
+                format:
+                  type: string
+                  enum: [XLSX, PDF]
+                  default: XLSX
+      responses:
+        '202':
+          description: 已接受，返回异步任务。
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/AsyncTaskRef'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /reports:
+    get:
+      tags: [Report]
+      summary: 已生成报表列表与下载地址
+      operationId: listReports
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: templateId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /tasks/{taskId}:
+    get:
+      tags: [Report]
+      summary: 异步任务状态与结果
+      operationId: getTask
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      responses:
+        '200':
+          description: 任务状态。
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/TaskStatus'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /ops/gateways:
+    get:
+      tags: [Ops]
+      summary: 网关状态总览
+      description: 在线状态、配置版本、时钟偏差、积压量与通道状态；网关离线 90 秒内更新。
+      operationId: listOpsGateways
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: online
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: 网关状态列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GatewayStatus'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /ops/data-quality:
+    get:
+      tags: [Ops]
+      summary: 采集质量统计（在线率、超时点数、通讯失败点数）
+      operationId: getDataQuality
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: gatewayId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: from
+          in: query
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/DateTime'
+        - name: to
+          in: query
+          required: true
+          schema:
+            $ref: './common.yaml#/components/schemas/DateTime'
+      responses:
+        '200':
+          description: 质量统计。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataQuality'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+
+  /ops/health:
+    get:
+      tags: [Ops]
+      summary: 各服务健康状态
+      operationId: getHealth
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      responses:
+        '200':
+          description: 健康状态列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceHealth'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: './common.yaml#/components/securitySchemes/bearerAuth'
+  parameters:
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+  schemas:
+    ReportTemplate:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [ENERGY_DAILY, ENERGY_MONTHLY, ENERGY_YEARLY, ALARM_STAT, RUNTIME]
+        params:
+          type: object
+          additionalProperties: true
+        cron:
+          type: string
+          description: 定时生成表达式。
+        enabled:
+          type: boolean
+        version:
+          type: integer
+    ReportTemplateUpsert:
+      type: object
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [ENERGY_DAILY, ENERGY_MONTHLY, ENERGY_YEARLY, ALARM_STAT, RUNTIME]
+        params:
+          type: object
+          additionalProperties: true
+        cron:
+          type: string
+        enabled:
+          type: boolean
+        version:
+          type: integer
+    Report:
+      type: object
+      required: [id, templateId, generatedAt, status]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        templateId:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        generatedAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        status:
+          type: string
+          enum: [PENDING, RUNNING, SUCCESS, FAILED]
+        format:
+          type: string
+          enum: [XLSX, PDF]
+        downloadUrl:
+          type: [string, 'null']
+    ReportPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Report'
+    GatewayStatus:
+      type: object
+      required: [gatewayId, code, online]
+      properties:
+        gatewayId:
+          $ref: './common.yaml#/components/schemas/Id'
+        code:
+          type: string
+        name:
+          type: string
+        online:
+          type: boolean
+        lastSeenAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        appliedConfigVersion:
+          type: integer
+        configVersion:
+          type: integer
+        clockOffsetMs:
+          type: integer
+        backlog:
+          type: integer
+        channels:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    DataQuality:
+      type: object
+      required: [totalPoints, stalePoints, commFailPoints, onlineRate]
+      properties:
+        totalPoints:
+          type: integer
+        stalePoints:
+          type: integer
+        commFailPoints:
+          type: integer
+        outOfRangePoints:
+          type: integer
+        onlineRate:
+          type: number
+          minimum: 0
+          maximum: 1
+    ServiceHealth:
+      type: object
+      required: [service, status]
+      properties:
+        service:
+          type: string
+          description: 服务名，如 platform-server、ingest-service、edge-gateway、analytics-service。
+        status:
+          type: string
+          enum: [UP, DEGRADED, DOWN]
+        version:
+          type: string
+        checkedAt:
+          $ref: './common.yaml#/components/schemas/DateTime'

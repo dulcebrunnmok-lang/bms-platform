@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/mqtt/cmdAck.schema.json",
+  "title": "指令回执 cmdAck",
+  "description": "指令执行回执（分阶段上报），主题 {p}/{gw}/cmd/ack，QoS 1，不 Retain（mqtt-protocol.md 7.2）。",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "type": "object",
+  "required": ["v", "mid", "ts", "type", "body"],
+  "properties": {
+    "type": { "const": "cmdAck" },
+    "body": {
+      "type": "object",
+      "required": ["cmdId", "stage", "code"],
+      "properties": {
+        "cmdId": { "type": "integer", "minimum": 1 },
+        "stage": {
+          "type": "string",
+          "enum": ["RECEIVED", "WRITTEN", "CONFIRMED", "FAILED"],
+          "description": "RECEIVED 通过本地校验；WRITTEN 设备已接受写入；CONFIRMED 回读值在容差内；FAILED 失败。"
+        },
+        "readback": {
+          "type": ["number", "null"],
+          "description": "回读得到的实际值。"
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "OK",
+            "EXPIRED",
+            "NOT_WRITABLE",
+            "OUT_OF_RANGE",
+            "COMM_FAIL",
+            "DEVICE_REJECT",
+            "READBACK_MISMATCH",
+            "READBACK_TIMEOUT",
+            "UNSUPPORTED",
+            "BUSY"
+          ]
+        },
+        "msg": { "type": ["string", "null"], "description": "补充说明，成功时为 null。" }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": { "required": ["stage"], "properties": { "stage": { "enum": ["RECEIVED", "WRITTEN", "CONFIRMED"] } } },
+          "then": { "properties": { "code": { "const": "OK" } } }
+        },
+        {
+          "if": { "required": ["stage"], "properties": { "stage": { "const": "FAILED" } } },
+          "then": { "properties": { "code": { "not": { "const": "OK" } } } }
+        }
+      ]
+    }
+  },
+  "additionalProperties": true
+}

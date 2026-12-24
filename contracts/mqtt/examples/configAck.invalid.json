@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "mid": "01J8Z8E6F1G4H8J3K6M1N4P8Q3",
+  "ts": 1735689609000,
+  "type": "configAck",
+  "body": {
+    "version": 43,
+    "result": "PARTIAL",
+    "errors": []
+  }
+}

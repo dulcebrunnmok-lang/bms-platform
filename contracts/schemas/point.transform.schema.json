@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/schemas/point.transform.schema.json",
+  "title": "point.transform",
+  "description": "原始值到工程量的换算（domain-model 7.1），在网关端执行（修订 A1）。未配置时不换算。",
+  "oneOf": [
+    {
+      "title": "LINEAR 线性换算",
+      "type": "object",
+      "required": ["type", "factor", "offset"],
+      "properties": {
+        "type": { "const": "LINEAR" },
+        "factor": { "type": "number", "description": "倍率，工程量 = 原始值 × factor + offset。" },
+        "offset": { "type": "number", "description": "偏移量。" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "RANGE 量程映射",
+      "type": "object",
+      "required": ["type", "rawMin", "rawMax", "engMin", "engMax"],
+      "properties": {
+        "type": { "const": "RANGE" },
+        "rawMin": { "type": "number", "description": "原始量程下限（如 0 对应 4 mA 的 AD 值）。" },
+        "rawMax": { "type": "number", "description": "原始量程上限。" },
+        "engMin": { "type": "number", "description": "工程量程下限。" },
+        "engMax": { "type": "number", "description": "工程量程上限。" },
+        "clamp": { "type": "boolean", "default": true, "description": "超出原始量程时是否截断到工程量程边界。" }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

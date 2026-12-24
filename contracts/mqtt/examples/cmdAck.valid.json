@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "mid": "01J8Z6C4D8E2F6G1H4J8K2M6N1",
+  "ts": 1735689603400,
+  "type": "cmdAck",
+  "body": {
+    "cmdId": 880001,
+    "stage": "CONFIRMED",
+    "readback": 22.5,
+    "code": "OK",
+    "msg": null
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/schemas/equip_template.point_specs.schema.json",
+  "title": "equip_template.point_specs",
+  "description": "设备模板的期望点位清单（domain-model 3.6）。用于按模板生成点位骨架与完整性检查。",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "required": ["semanticKey", "valueType", "required", "writable"],
+    "properties": {
+      "semanticKey": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+        "description": "语义键，如 supply-air-temp-sensor（domain-model 3.5）。"
+      },
+      "valueType": {
+        "type": "string",
+        "enum": ["ANALOG", "DIGITAL", "ENUM", "ACCUM"],
+        "description": "值类型，创建后不可修改（领域不变量 1）。"
+      },
+      "unit": { "type": "string", "description": "单位，引用 unit_def.code，如 degC。" },
+      "required": { "type": "boolean", "description": "是否必需点位；缺少时完整性检查报告缺失。" },
+      "writable": { "type": "boolean", "description": "生成的点位是否默认可写（写点白名单开关，默认 false）。" },
+      "displayName": { "type": "string", "description": "建议显示名称，如“送风温度”。" },
+      "precision": { "type": "integer", "minimum": 0, "maximum": 6, "description": "建议显示小数位数。" },
+      "enumMap": {
+        "type": "object",
+        "description": "DIGITAL / ENUM 的值与文本映射，如 {\"0\":\"停止\",\"1\":\"运行\"}。",
+        "additionalProperties": { "type": "string" }
+      }
+    },
+    "additionalProperties": false
+  }
+}

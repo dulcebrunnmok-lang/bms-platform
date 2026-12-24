@@ -1,0 +1,526 @@
+openapi: 3.1.0
+info:
+  title: BMS Platform · 策略联动接口（M09）
+  version: 1.0.0
+  description: |
+    周计划与例外日、节假日日历、场景执行与预览（api-design.md M09，control-safety.md 8.1）。
+    所有执行均以创建人身份通过 M06 的 api 完成控制，禁止直接发布 MQTT 指令；场景动作之间默认间隔 2 秒。
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Strategy
+    description: 日程、日历与场景。
+
+paths:
+  /schedules:
+    get:
+      tags: [Strategy]
+      summary: 日程列表
+      operationId: listSchedules
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulePage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Strategy]
+      summary: 创建日程（周计划 + 例外日）
+      operationId: createSchedule
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /schedules/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Strategy]
+      summary: 日程详情
+      operationId: getSchedule
+      responses:
+        '200':
+          description: 日程。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [Strategy]
+      summary: 修改日程
+      operationId: updateSchedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Strategy]
+      summary: 删除日程
+      operationId: deleteSchedule
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /schedules/{id}/preview:
+    get:
+      tags: [Strategy]
+      summary: 预览未来 7 天的执行计划
+      operationId: previewSchedule
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+        - name: from
+          in: query
+          description: 起始日期，省略时从今天开始。
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: 执行计划。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScheduleOccurrence'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /calendars:
+    get:
+      tags: [Strategy]
+      summary: 节假日日历列表
+      operationId: listCalendars
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      responses:
+        '200':
+          description: 日历列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Calendar'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Strategy]
+      summary: 创建节假日日历
+      operationId: createCalendar
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalendarUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Calendar'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /calendars/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    put:
+      tags: [Strategy]
+      summary: 修改节假日日历
+      operationId: updateCalendar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalendarUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Calendar'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Strategy]
+      summary: 删除节假日日历
+      operationId: deleteCalendar
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /scenes:
+    get:
+      tags: [Strategy]
+      summary: 场景列表
+      operationId: listScenes
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScenePage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Strategy]
+      summary: 创建场景
+      operationId: createScene
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SceneUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scene'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /scenes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Strategy]
+      summary: 场景详情
+      operationId: getScene
+      responses:
+        '200':
+          description: 场景。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scene'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [Strategy]
+      summary: 修改场景
+      operationId: updateScene
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SceneUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Scene'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Strategy]
+      summary: 删除场景
+      operationId: deleteScene
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /scenes/{id}:execute:
+    post:
+      tags: [Strategy]
+      summary: 执行场景
+      description: 按顺序执行，动作之间默认间隔 2 秒；每个动作以场景创建人身份通过 M06 校验。
+      operationId: executeScene
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      responses:
+        '202':
+          description: 已开始执行，返回执行记录 ID。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [executionId]
+                properties:
+                  executionId:
+                    $ref: './common.yaml#/components/schemas/Id'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: './common.yaml#/components/securitySchemes/bearerAuth'
+  parameters:
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+  schemas:
+    ScheduleAction:
+      type: object
+      required: [pointId, value]
+      properties:
+        pointId:
+          $ref: './common.yaml#/components/schemas/Id'
+        value:
+          type: [number, boolean, 'null']
+    ScheduleSlot:
+      type: object
+      required: [daysOfWeek, time]
+      properties:
+        daysOfWeek:
+          type: array
+          description: 1 表示周一，7 表示周日。
+          minItems: 1
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+        time:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleAction'
+    Schedule:
+      type: object
+      required: [id, name, enabled, slots]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        calendarId:
+          $ref: './common.yaml#/components/schemas/Id'
+        enabled:
+          type: boolean
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleSlot'
+        exceptions:
+          type: array
+          description: 例外日（按日期覆盖或跳过）。
+          items:
+            type: object
+            required: [date]
+            properties:
+              date:
+                type: string
+                format: date
+              skip:
+                type: boolean
+              actions:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScheduleAction'
+        createdBy:
+          $ref: './common.yaml#/components/schemas/Id'
+        version:
+          type: integer
+    ScheduleUpsert:
+      type: object
+      required: [name, slots]
+      properties:
+        name:
+          type: string
+        calendarId:
+          $ref: './common.yaml#/components/schemas/Id'
+        enabled:
+          type: boolean
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleSlot'
+        exceptions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        version:
+          type: integer
+    SchedulePage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Schedule'
+    ScheduleOccurrence:
+      type: object
+      required: [scheduleId, at, actions]
+      properties:
+        scheduleId:
+          $ref: './common.yaml#/components/schemas/Id'
+        at:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleAction'
+        skipped:
+          type: boolean
+          description: 因例外日或节假日而跳过。
+    Calendar:
+      type: object
+      required: [id, name, holidays]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        holidays:
+          type: array
+          items:
+            type: object
+            required: [date]
+            properties:
+              date:
+                type: string
+                format: date
+              name:
+                type: string
+        version:
+          type: integer
+    CalendarUpsert:
+      type: object
+      required: [name, holidays]
+      properties:
+        name:
+          type: string
+        holidays:
+          type: array
+          items:
+            type: object
+            required: [date]
+            properties:
+              date:
+                type: string
+                format: date
+              name:
+                type: string
+        version:
+          type: integer
+    Scene:
+      type: object
+      required: [id, name, actions]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        intervalS:
+          type: integer
+          default: 2
+          description: 动作之间的间隔（秒）。
+        failureStrategy:
+          type: string
+          enum: [STOP, CONTINUE]
+          default: STOP
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleAction'
+        createdBy:
+          $ref: './common.yaml#/components/schemas/Id'
+        version:
+          type: integer
+    SceneUpsert:
+      type: object
+      required: [name, actions]
+      properties:
+        name:
+          type: string
+        intervalS:
+          type: integer
+        failureStrategy:
+          type: string
+          enum: [STOP, CONTINUE]
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleAction'
+        version:
+          type: integer
+    ScenePage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Scene'

@@ -1,0 +1,217 @@
+openapi: 3.1.0
+info:
+  title: BMS Platform · AI 接口（M13）
+  version: 1.0.0
+  description: |
+    能耗异常检测结果查询与用户反馈，以及供 analytics-service 使用的内部写入接口（api-design.md M13）。
+    内部接口只允许服务账号调用，不对前端开放。
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: AI
+    description: 能耗异常检测。
+  - name: AIInternal
+    description: AI 服务内部写入接口（服务账号）。
+
+paths:
+  /ai/anomalies:
+    get:
+      tags: [AI]
+      summary: 能耗异常检测结果
+      operationId: listAnomalies
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: meterId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: from
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/DateTime'
+        - name: to
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/DateTime'
+        - name: feedback
+          in: query
+          description: 按用户反馈过滤。
+          schema:
+            type: string
+            enum: [NONE, CONFIRMED, FALSE_POSITIVE]
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnomalyPage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /ai/anomalies/{id}:feedback:
+    post:
+      tags: [AI]
+      summary: 用户反馈（确认异常或误报）
+      operationId: feedbackAnomaly
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [feedback]
+              properties:
+                feedback:
+                  type: string
+                  enum: [CONFIRMED, FALSE_POSITIVE]
+                note:
+                  type: string
+      responses:
+        '200':
+          description: 已记录反馈。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Anomaly'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /internal/ai/anomalies:
+    post:
+      tags: [AIInternal]
+      summary: 写入异常检测结果（仅服务账号）
+      operationId: writeAnomalies
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/AnomalyInput'
+      responses:
+        '201':
+          description: 已写入。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [written]
+                properties:
+                  written:
+                    type: integer
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /internal/ai/predictions:
+    post:
+      tags: [AIInternal]
+      summary: 写入预测曲线数据（仅服务账号）
+      operationId: writePredictions
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/PredictionInput'
+      responses:
+        '201':
+          description: 已写入。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [written]
+                properties:
+                  written:
+                    type: integer
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: './common.yaml#/components/securitySchemes/bearerAuth'
+  parameters:
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+  schemas:
+    Anomaly:
+      type: object
+      required: [id, meterId, at, expectedUsage, actualUsage, score]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        meterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        at:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        expectedUsage:
+          type: number
+        actualUsage:
+          type: number
+        score:
+          type: number
+          description: 异常分数，越高越异常。
+        reason:
+          type: string
+        feedback:
+          type: string
+          enum: [NONE, CONFIRMED, FALSE_POSITIVE]
+        feedbackBy:
+          $ref: './common.yaml#/components/schemas/Id'
+    AnomalyInput:
+      type: object
+      required: [meterId, at, expectedUsage, actualUsage, score]
+      properties:
+        meterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        at:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        expectedUsage:
+          type: number
+        actualUsage:
+          type: number
+        score:
+          type: number
+        reason:
+          type: string
+    PredictionInput:
+      type: object
+      required: [meterId, at, value]
+      properties:
+        meterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        at:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        value:
+          type: number
+        modelVersion:
+          type: string
+    AnomalyPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Anomaly'

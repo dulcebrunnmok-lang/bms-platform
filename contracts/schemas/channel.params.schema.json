@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/schemas/channel.params.schema.json",
+  "title": "channel.params",
+  "description": "通道扩展参数（domain-model 6.2）。按 channel.protocol 取值选择对应分支，分支之间互斥。",
+  "oneOf": [
+    { "$ref": "#/$defs/bacnetIp" },
+    { "$ref": "#/$defs/modbusTcp" },
+    { "$ref": "#/$defs/serial" },
+    { "$ref": "#/$defs/opcUa" }
+  ],
+  "$defs": {
+    "common": {
+      "type": "object",
+      "properties": {
+        "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 60000, "description": "单次请求超时（毫秒）。" },
+        "retries": { "type": "integer", "minimum": 0, "maximum": 10, "description": "失败重试次数。" },
+        "requestIntervalMs": { "type": "integer", "minimum": 0, "maximum": 60000, "description": "两次请求之间的最小间隔（毫秒）。" }
+      }
+    },
+    "bacnetIp": {
+      "title": "BACNET_IP 通道参数",
+      "allOf": [{ "$ref": "#/$defs/common" }],
+      "type": "object",
+      "required": ["udpPort"],
+      "properties": {
+        "localAddress": { "type": "string", "description": "本地网卡地址，如 192.168.10.20。" },
+        "udpPort": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "本地 UDP 端口，默认 47808。" },
+        "bbmd": {
+          "type": "object",
+          "description": "BBMD（跨网段广播管理设备）配置；不使用 BBMD 时可省略。",
+          "required": ["enabled"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "address": { "type": "string", "description": "BBMD 地址，如 192.168.10.1:47808。" },
+            "ttlS": { "type": "integer", "minimum": 0, "description": "注册有效期（秒）。" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "modbusTcp": {
+      "title": "MODBUS_TCP 通道参数",
+      "allOf": [{ "$ref": "#/$defs/common" }],
+      "type": "object",
+      "required": ["host", "port"],
+      "properties": {
+        "host": { "type": "string", "minLength": 1, "description": "从站或网关 IP。" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "TCP 端口，默认 502。" }
+      },
+      "additionalProperties": false
+    },
+    "serial": {
+      "title": "MODBUS_RTU / DLT645 通道参数",
+      "allOf": [{ "$ref": "#/$defs/common" }],
+      "type": "object",
+      "required": ["serialPort", "baudRate"],
+      "properties": {
+        "serialPort": { "type": "string", "minLength": 1, "description": "串口设备名，如 COM3 或 /dev/ttyS1。" },
+        "baudRate": { "type": "integer", "enum": [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200] },
+        "dataBits": { "type": "integer", "enum": [5, 6, 7, 8], "default": 8 },
+        "stopBits": { "type": "integer", "enum": [1, 2], "default": 1 },
+        "parity": { "type": "string", "enum": ["NONE", "EVEN", "ODD"], "default": "NONE" }
+      },
+      "additionalProperties": false
+    },
+    "opcUa": {
+      "title": "OPC_UA 通道参数",
+      "allOf": [{ "$ref": "#/$defs/common" }],
+      "type": "object",
+      "required": ["endpointUrl"],
+      "properties": {
+        "endpointUrl": { "type": "string", "minLength": 1, "description": "OPC UA 端点，如 opc.tcp://10.0.0.5:4840。" },
+        "securityPolicy": { "type": "string", "description": "安全策略名，如 Basic256Sha256。" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

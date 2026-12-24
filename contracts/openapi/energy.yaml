@@ -1,0 +1,913 @@
+openapi: 3.1.0
+info:
+  title: BMS Platform · 能耗接口（M08）
+  version: 1.0.0
+  description: |
+    计量表与拓扑、倍率与换表、分项与分摊、能耗查询、日结算与人工修正、总分表平衡与指标（api-design.md M08，domain-model 第 8 节）。
+    单表小时用量存 TDengine，日/月结算存 PostgreSQL；时间窗口按项目时区计算（修订 A2、A3）。
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Energy
+    description: 计量模型与能耗数据查询。
+
+paths:
+  /meters:
+    get:
+      tags: [Energy]
+      summary: 计量表列表
+      operationId: listMeters
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: energyType
+          in: query
+          schema:
+            type: string
+            enum: [ELEC, WATER, GAS, COOLING, HEATING, STEAM]
+        - name: meterKind
+          in: query
+          schema:
+            type: string
+            enum: [PHYSICAL, VIRTUAL]
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeterPage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Energy]
+      summary: 创建计量表
+      operationId: createMeter
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeterUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Meter'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /meters/tree:
+    get:
+      tags: [Energy]
+      summary: 计量拓扑树
+      operationId: getMeterTree
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: energyType
+          in: query
+          schema:
+            type: string
+            enum: [ELEC, WATER, GAS, COOLING, HEATING, STEAM]
+      responses:
+        '200':
+          description: 计量拓扑树。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeterNode'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /meters/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Energy]
+      summary: 计量表详情
+      operationId: getMeter
+      responses:
+        '200':
+          description: 计量表。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Meter'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [Energy]
+      summary: 修改计量表
+      operationId: updateMeter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeterUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Meter'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Energy]
+      summary: 删除计量表
+      operationId: deleteMeter
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /meters/{id}/ratios:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Energy]
+      summary: 倍率历史
+      operationId: listMeterRatios
+      responses:
+        '200':
+          description: 倍率历史（按生效时间倒序）。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeterRatio'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    post:
+      tags: [Energy]
+      summary: 新增倍率记录（只允许新增，不允许覆盖历史）
+      operationId: createMeterRatio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeterRatioUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeterRatio'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /meters/{id}/replacements:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Energy]
+      summary: 换表记录
+      operationId: listMeterReplacements
+      responses:
+        '200':
+          description: 换表记录列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeterReplacement'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    post:
+      tags: [Energy]
+      summary: 记录换表
+      operationId: createMeterReplacement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeterReplacementUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeterReplacement'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /energy-categories:
+    get:
+      tags: [Energy]
+      summary: 分项编码树
+      operationId: listEnergyCategories
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      responses:
+        '200':
+          description: 分项列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EnergyCategory'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Energy]
+      summary: 新增分项
+      operationId: createEnergyCategory
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnergyCategory'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnergyCategory'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+
+  /tenants:
+    get:
+      tags: [Energy]
+      summary: 租户列表
+      operationId: listTenants
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      responses:
+        '200':
+          description: 租户列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Tenant'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Energy]
+      summary: 创建租户
+      operationId: createTenant
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tenant'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /allocations:
+    get:
+      tags: [Energy]
+      summary: 分摊规则列表
+      operationId: listAllocations
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: meterId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: 分摊规则列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Allocation'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Energy]
+      summary: 创建分摊规则
+      description: 同一个表在同一时间、同一 targetKind 下的系数总和必须等于 1（领域不变量 7）。
+      operationId: createAllocation
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AllocationUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Allocation'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /energy/query:
+    post:
+      tags: [Energy]
+      summary: 能耗查询（维度、能源类型、时间粒度、同比环比）
+      operationId: queryEnergy
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnergyQueryRequest'
+      responses:
+        '200':
+          description: 查询结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnergyQueryResult'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /energy/settlements:
+    get:
+      tags: [Energy]
+      summary: 单表日结算（带质量与溯源）
+      operationId: listEnergySettlements
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: meterId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: from
+          in: query
+          description: 起始日期（项目时区）。
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: 结束日期（项目时区）。
+          schema:
+            type: string
+            format: date
+        - name: quality
+          in: query
+          schema:
+            type: string
+            enum: [COMPLETE, ESTIMATED, MANUAL, INCOMPLETE]
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettlementPage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /energy/settlements/{id}:adjust:
+    post:
+      tags: [Energy]
+      summary: 人工修正日结算（必须填写原因）
+      description: 已被人工修正的结算数据在系统重算时不得被覆盖，只能生成待审核的差异记录（领域不变量 12）。
+      operationId: adjustSettlement
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usage, reason]
+              properties:
+                usage:
+                  type: number
+                reason:
+                  type: string
+                  minLength: 1
+      responses:
+        '200':
+          description: 已修正。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settlement'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /energy/recalc:
+    post:
+      tags: [Energy]
+      summary: 触发指定范围重算（异步任务）
+      operationId: recalcEnergy
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, to]
+              properties:
+                meterIds:
+                  type: array
+                  items:
+                    $ref: './common.yaml#/components/schemas/Id'
+                from:
+                  type: string
+                  format: date
+                to:
+                  type: string
+                  format: date
+      responses:
+        '202':
+          description: 已接受，返回异步任务。
+          content:
+            application/json:
+              schema:
+                $ref: './common.yaml#/components/schemas/AsyncTaskRef'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /energy/balance:
+    get:
+      tags: [Energy]
+      summary: 总分表平衡（损耗率）
+      operationId: getEnergyBalance
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: energyType
+          in: query
+          schema:
+            type: string
+            enum: [ELEC, WATER, GAS, COOLING, HEATING, STEAM]
+      responses:
+        '200':
+          description: 平衡结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnergyBalance'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+
+  /energy/kpi:
+    get:
+      tags: [Energy]
+      summary: 指标（EUI、单位面积碳排放等）
+      operationId: getEnergyKpi
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: 指标结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnergyKpi'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: './common.yaml#/components/securitySchemes/bearerAuth'
+  parameters:
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+  schemas:
+    Meter:
+      type: object
+      required: [id, code, name, meterKind, energyType, unit]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        code:
+          type: string
+        name:
+          type: string
+        meterKind:
+          type: string
+          enum: [PHYSICAL, VIRTUAL]
+        pointId:
+          $ref: './common.yaml#/components/schemas/Id'
+          description: PHYSICAL 类型必填，必须是 ACCUM 类型的点位，且一个点位只能绑定一个表。
+        formula:
+          type: string
+          description: VIRTUAL 类型的公式，如 ${M101} - ${M102}。
+        energyType:
+          type: string
+          enum: [ELEC, WATER, GAS, COOLING, HEATING, STEAM]
+        unit:
+          type: string
+        parentId:
+          $ref: './common.yaml#/components/schemas/Id'
+        categoryCode:
+          type: string
+        isBilling:
+          type: boolean
+        rolloverValue:
+          type: number
+          description: 表计满量程值，用于回零识别。
+        version:
+          type: integer
+    MeterUpsert:
+      type: object
+      required: [code, name, meterKind, energyType, unit]
+      properties:
+        code:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+        meterKind:
+          type: string
+          enum: [PHYSICAL, VIRTUAL]
+        pointId:
+          $ref: './common.yaml#/components/schemas/Id'
+        formula:
+          type: string
+          maxLength: 512
+        energyType:
+          type: string
+          enum: [ELEC, WATER, GAS, COOLING, HEATING, STEAM]
+        unit:
+          type: string
+        parentId:
+          $ref: './common.yaml#/components/schemas/Id'
+        categoryCode:
+          type: string
+        isBilling:
+          type: boolean
+        rolloverValue:
+          type: number
+        version:
+          type: integer
+    MeterPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Meter'
+    MeterNode:
+      allOf:
+        - $ref: '#/components/schemas/Meter'
+        - type: object
+          properties:
+            children:
+              type: array
+              items:
+                $ref: '#/components/schemas/MeterNode'
+    MeterRatio:
+      type: object
+      required: [id, meterId, multiplier, effectiveFrom]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        meterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        ctRatio:
+          type: number
+        ptRatio:
+          type: number
+        multiplier:
+          type: number
+        effectiveFrom:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        effectiveTo:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        reason:
+          type: string
+        operatorId:
+          $ref: './common.yaml#/components/schemas/Id'
+    MeterRatioUpsert:
+      type: object
+      required: [multiplier, effectiveFrom, reason]
+      properties:
+        ctRatio:
+          type: number
+        ptRatio:
+          type: number
+        multiplier:
+          type: number
+        effectiveFrom:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        reason:
+          type: string
+          minLength: 1
+    MeterReplacement:
+      type: object
+      required: [id, meterId, replacedAt, oldFinalReading, newInitialReading]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        meterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        replacedAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        oldFinalReading:
+          type: number
+        newInitialReading:
+          type: number
+        operatorId:
+          $ref: './common.yaml#/components/schemas/Id'
+        remark:
+          type: string
+    MeterReplacementUpsert:
+      type: object
+      required: [replacedAt, oldFinalReading, newInitialReading]
+      properties:
+        replacedAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        oldFinalReading:
+          type: number
+        newInitialReading:
+          type: number
+        remark:
+          type: string
+    EnergyCategory:
+      type: object
+      required: [code, name, energyType]
+      properties:
+        code:
+          type: string
+          maxLength: 16
+        parentCode:
+          type: string
+        name:
+          type: string
+        energyType:
+          type: string
+          enum: [ELEC, WATER, GAS, COOLING, HEATING, STEAM]
+        projectId:
+          $ref: './common.yaml#/components/schemas/Id'
+          description: 为空表示系统内置。
+    Tenant:
+      type: object
+      required: [id, code, name]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        code:
+          type: string
+        name:
+          type: string
+        spaceIds:
+          type: array
+          items:
+            $ref: './common.yaml#/components/schemas/Id'
+    TenantUpsert:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        spaceIds:
+          type: array
+          items:
+            $ref: './common.yaml#/components/schemas/Id'
+    Allocation:
+      type: object
+      required: [id, meterId, targetKind, targetId, coefficient, effectiveFrom]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        meterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        targetKind:
+          type: string
+          enum: [SPACE, TENANT, CATEGORY]
+        targetId:
+          type: string
+        coefficient:
+          type: number
+          description: 分摊系数；同一表、同一时间、同一 targetKind 下总和必须等于 1。
+        effectiveFrom:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        effectiveTo:
+          $ref: './common.yaml#/components/schemas/DateTime'
+    AllocationUpsert:
+      type: object
+      required: [meterId, targetKind, targetId, coefficient, effectiveFrom]
+      properties:
+        meterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        targetKind:
+          type: string
+          enum: [SPACE, TENANT, CATEGORY]
+        targetId:
+          type: string
+        coefficient:
+          type: number
+        effectiveFrom:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        effectiveTo:
+          $ref: './common.yaml#/components/schemas/DateTime'
+    EnergyQueryRequest:
+      type: object
+      required: [dimension, energyType, granularity, from, to]
+      properties:
+        dimension:
+          type: string
+          enum: [PROJECT, SPACE, CATEGORY, TENANT]
+        dimensionIds:
+          type: array
+          description: 维度取值；PROJECT 维度可省略。
+          items:
+            type: string
+        energyType:
+          type: string
+          enum: [ELEC, WATER, GAS, COOLING, HEATING, STEAM]
+        granularity:
+          type: string
+          enum: [HOUR, DAY, MONTH, YEAR]
+        from:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        to:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        compare:
+          type: string
+          enum: [NONE, YOY, MOM]
+          default: NONE
+          description: 同比或环比。
+    EnergyQueryResult:
+      type: object
+      required: [items]
+      properties:
+        unit:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            required: [dimId, statTime, usage, quality]
+            properties:
+              dimId:
+                type: string
+              statTime:
+                $ref: './common.yaml#/components/schemas/DateTime'
+              usage:
+                type: number
+              carbonKg:
+                type: number
+              quality:
+                type: string
+                enum: [COMPLETE, ESTIMATED, MANUAL, INCOMPLETE]
+              compareValue:
+                type: number
+                description: 同比或环比的对比值。
+              compareRatio:
+                type: number
+    Settlement:
+      type: object
+      required: [id, meterId, statDate, usage, quality]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        meterId:
+          $ref: './common.yaml#/components/schemas/Id'
+        statDate:
+          type: string
+          format: date
+          description: 项目所在时区的日期。
+        usage:
+          type: number
+        quality:
+          type: string
+          enum: [COMPLETE, ESTIMATED, MANUAL, INCOMPLETE]
+        validRatio:
+          type: number
+        trace:
+          type: object
+          additionalProperties: true
+          description: 计算溯源（起止读数、倍率版本、换表记录、补齐区间与方法）。
+        calcVersion:
+          type: integer
+        adjusted:
+          type: boolean
+        adjustReason:
+          type: string
+    SettlementPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Settlement'
+    EnergyBalance:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [energyType, totalUsage, sumOfChildren, lossRate]
+            properties:
+              energyType:
+                type: string
+              totalUsage:
+                type: number
+              sumOfChildren:
+                type: number
+              lossUsage:
+                type: number
+              lossRate:
+                type: number
+              quality:
+                type: string
+                enum: [COMPLETE, ESTIMATED, MANUAL, INCOMPLETE]
+    EnergyKpi:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [code, name, value, unit]
+            properties:
+              code:
+                type: string
+                description: 指标编码，如 EUI。
+              name:
+                type: string
+              value:
+                type: number
+              unit:
+                type: string
+              quality:
+                type: string
+                enum: [COMPLETE, ESTIMATED, MANUAL, INCOMPLETE]

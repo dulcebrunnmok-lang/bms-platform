@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/mqtt/cmd.schema.json",
+  "title": "下行指令 cmd",
+  "description": "写点指令，主题 {p}/{gw}/cmd，QoS 1，不 Retain（mqtt-protocol.md 第 7 节、control-safety.md）。",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "type": "object",
+  "required": ["v", "mid", "ts", "type", "body"],
+  "properties": {
+    "type": { "const": "cmd" },
+    "body": {
+      "type": "object",
+      "required": ["cmdId", "pointId", "action", "expireAt"],
+      "properties": {
+        "cmdId": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "指令 ID，与 control_command.id 一致。网关按最近 1000 条 cmdId 去重。"
+        },
+        "pointId": { "type": "integer", "minimum": 1, "description": "目标点位 ID。" },
+        "action": {
+          "type": "string",
+          "enum": ["WRITE", "RELEASE"],
+          "description": "WRITE 写值；RELEASE 释放平台控制（BACnet 在相同优先级写 NULL，Modbus 返回 UNSUPPORTED）。"
+        },
+        "value": {
+          "type": ["number", "boolean", "null"],
+          "description": "目标值。action=WRITE 时必填；RELEASE 时忽略。"
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 16,
+          "description": "BACnet 写优先级，仅 BACnet 使用。平台永远不允许 1~7（网关硬编码拒绝）；默认 8（UI）、12（日程场景）、14（联动规则）。"
+        },
+        "expireAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "过期时间（Unix 毫秒）。网关收到时已过期则拒绝执行并返回 EXPIRED。"
+        },
+        "readback": {
+          "type": "object",
+          "description": "回读确认参数。",
+          "required": ["delayMs", "tolerance", "timeoutMs"],
+          "properties": {
+            "delayMs": { "type": "integer", "minimum": 0, "description": "写入后等待多久回读。" },
+            "tolerance": { "type": "number", "minimum": 0, "description": "回读值与目标值允许的偏差。" },
+            "timeoutMs": { "type": "integer", "minimum": 1, "description": "回读超时时间。" }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "required": ["action"],
+            "properties": { "action": { "const": "WRITE" } }
+          },
+          "then": { "required": ["value"] }
+        }
+      ]
+    }
+  },
+  "additionalProperties": true
+}

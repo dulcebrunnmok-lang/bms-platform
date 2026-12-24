@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/schemas/alarm_rule.selector.schema.json",
+  "title": "alarm_rule.selector",
+  "description": "告警规则的语义选择器（domain-model 9.1）。一条规则覆盖所有匹配点位，新增设备时自动生效。仅 scope_kind=SELECTOR 时使用。",
+  "type": "object",
+  "minProperties": 1,
+  "properties": {
+    "equipTypes": {
+      "type": "array",
+      "description": "匹配的设备类型标签，如 ahu、chiller。",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "markers": {
+      "type": "array",
+      "description": "点位必须同时具备的全部标记标签（全部包含）。",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "tagValues": {
+      "type": "object",
+      "description": "值标签的等值匹配条件，如 {\"floorNo\": 3}。",
+      "additionalProperties": { "type": ["string", "number", "boolean"] }
+    },
+    "semanticKeys": {
+      "type": "array",
+      "description": "按语义键精确匹配，如 supply-air-temp-sensor。",
+      "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+      "uniqueItems": true
+    },
+    "spaceId": {
+      "type": ["string", "integer"],
+      "description": "空间 ID；整数或字符串形式的雪花 ID，默认包含其子树。"
+    },
+    "includeSubtree": {
+      "type": "boolean",
+      "default": true,
+      "description": "spaceId 是否包含子树；默认包含。"
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "required": ["includeSubtree"] },
+      "then": { "required": ["spaceId"] }
+    }
+  ]
+}

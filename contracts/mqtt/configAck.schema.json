@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/mqtt/configAck.schema.json",
+  "title": "配置生效回执 configAck",
+  "description": "网关上报配置生效结果，主题 {p}/{gw}/config/ack，QoS 1，不 Retain（mqtt-protocol.md 第 6 节）。",
+  "allOf": [{ "$ref": "envelope.schema.json" }],
+  "type": "object",
+  "required": ["v", "mid", "ts", "type", "body"],
+  "properties": {
+    "type": { "const": "configAck" },
+    "body": {
+      "type": "object",
+      "required": ["version", "result"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 0, "description": "本次生效（或尝试生效）的配置版本。" },
+        "result": {
+          "type": "string",
+          "enum": ["APPLIED", "PARTIAL", "REJECTED"],
+          "description": "APPLIED 全部生效；PARTIAL 部分点位有错误其余已生效；REJECTED 整体失败仍使用旧版本。"
+        },
+        "errors": {
+          "type": "array",
+          "description": "逐条错误明细；PARTIAL 与 REJECTED 时必须提供。",
+          "items": {
+            "type": "object",
+            "required": ["code", "msg"],
+            "properties": {
+              "pointId": { "type": "integer", "minimum": 1, "description": "相关点位 ID；非点位级错误可省略。" },
+              "code": { "type": "string", "description": "错误码，如 ADDR_INVALID。" },
+              "msg": { "type": "string" }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": { "required": ["result"], "properties": { "result": { "enum": ["PARTIAL", "REJECTED"] } } },
+          "then": { "required": ["errors"], "properties": { "errors": { "minItems": 1 } } }
+        }
+      ]
+    }
+  },
+  "additionalProperties": true
+}

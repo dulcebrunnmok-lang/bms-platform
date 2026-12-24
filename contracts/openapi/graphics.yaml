@@ -1,0 +1,343 @@
+openapi: 3.1.0
+info:
+  title: BMS Platform · 组态与空间接口（M10）
+  version: 1.0.0
+  description: |
+    组态画面（草稿与发布）、模板画面运行时点位解析、图元库与文件上传（api-design.md M10，domain-model 9.4）。
+    模板画面绑定 semantic_key，运行时由服务端根据 equipId 解析成具体点位。
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Graphics
+    description: 组态画面、图元与文件。
+
+paths:
+  /graphics:
+    get:
+      tags: [Graphics]
+      summary: 画面列表
+      operationId: listGraphics
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [EQUIP_TEMPLATE, CUSTOM, FLOOR_PLAN]
+        - name: equipType
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphicPage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Graphics]
+      summary: 创建画面
+      operationId: createGraphic
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GraphicUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Graphic'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /graphics/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Graphics]
+      summary: 画面详情（含草稿）
+      operationId: getGraphic
+      responses:
+        '200':
+          description: 画面。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Graphic'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [Graphics]
+      summary: 修改画面草稿
+      operationId: updateGraphic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GraphicUpsert'
+      responses:
+        '200':
+          description: 已更新。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Graphic'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [Graphics]
+      summary: 删除画面
+      operationId: deleteGraphic
+      responses:
+        '204':
+          description: 已删除。
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /graphics/{id}:publish:
+    post:
+      tags: [Graphics]
+      summary: 发布草稿
+      operationId: publishGraphic
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+      responses:
+        '200':
+          description: 已发布，返回新的发布版本。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Graphic'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /graphics/{id}/runtime:
+    get:
+      tags: [Graphics]
+      summary: 运行态内容（模板画面按设备解析语义键）
+      operationId: getGraphicRuntime
+      parameters:
+        - $ref: '#/components/parameters/PathId'
+        - name: equipId
+          in: query
+          description: 模板画面必填；服务端把 semanticKey 解析为该设备的具体点位。
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: 运行态内容与点位绑定结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphicRuntime'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /symbols:
+    get:
+      tags: [Graphics]
+      summary: 图元库列表
+      operationId: listSymbols
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      responses:
+        '200':
+          description: 图元列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Symbol'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Graphics]
+      summary: 新增图元
+      operationId: createSymbol
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SymbolUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Symbol'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /files:
+    post:
+      tags: [Graphics]
+      summary: 上传文件（平面图、图片），返回文件 ID
+      operationId: uploadFile
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: 已上传。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fileId]
+                properties:
+                  fileId:
+                    $ref: './common.yaml#/components/schemas/Id'
+                  url:
+                    type: string
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: './common.yaml#/components/securitySchemes/bearerAuth'
+  parameters:
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+  schemas:
+    Graphic:
+      type: object
+      required: [id, name, kind, publishedVersion]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [EQUIP_TEMPLATE, CUSTOM, FLOOR_PLAN]
+        equipType:
+          type: string
+          description: 模板画面所适用的设备类型。
+        draftContent:
+          type: object
+          additionalProperties: true
+        publishedContent:
+          type: object
+          additionalProperties: true
+          description: 运行态只读取这个字段。
+        publishedVersion:
+          type: integer
+        version:
+          type: integer
+    GraphicUpsert:
+      type: object
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [EQUIP_TEMPLATE, CUSTOM, FLOOR_PLAN]
+        equipType:
+          type: string
+        draftContent:
+          type: object
+          additionalProperties: true
+        version:
+          type: integer
+    GraphicPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Graphic'
+    GraphicRuntime:
+      type: object
+      required: [graphicId, publishedVersion, content, bindings]
+      properties:
+        graphicId:
+          $ref: './common.yaml#/components/schemas/Id'
+        publishedVersion:
+          type: integer
+        content:
+          type: object
+          additionalProperties: true
+        bindings:
+          type: array
+          description: 图元绑定解析结果（模板画面由 semanticKey 解析为具体点位）。
+          items:
+            type: object
+            required: [elementId, pointId]
+            properties:
+              elementId:
+                type: string
+              pointId:
+                $ref: './common.yaml#/components/schemas/Id'
+              semanticKey:
+                type: string
+    Symbol:
+      type: object
+      required: [id, code, name]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        code:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        svg:
+          type: string
+        version:
+          type: integer
+    SymbolUpsert:
+      type: object
+      required: [code, name, svg]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        svg:
+          type: string
+        version:
+          type: integer
