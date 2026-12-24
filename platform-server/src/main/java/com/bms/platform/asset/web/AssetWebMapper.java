@@ -1,11 +1,13 @@
 package com.bms.platform.asset.web;
 
+import com.bms.platform.asset.app.view.EquipTemplateView;
 import com.bms.platform.asset.app.view.EquipmentView;
 import com.bms.platform.asset.app.view.PointView;
 import com.bms.platform.asset.app.view.RelationView;
 import com.bms.platform.asset.app.view.SpaceView;
 import com.bms.platform.asset.app.view.TagDefView;
 import com.bms.platform.asset.app.view.UnitDefView;
+import com.bms.platform.asset.web.dto.EquipTemplateResponse;
 import com.bms.platform.asset.web.dto.EquipmentResponse;
 import com.bms.platform.asset.web.dto.PointResponse;
 import com.bms.platform.asset.web.dto.RelationResponse;
@@ -40,4 +42,6 @@ public interface AssetWebMapper {
     TagDefResponse toResponse(TagDefView view);
 
     UnitDefResponse toResponse(UnitDefView view);
+
+    EquipTemplateResponse toResponse(EquipTemplateView view);
 }

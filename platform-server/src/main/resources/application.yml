@@ -26,6 +26,7 @@ bms:
       tag_def,
       brick_mapping,
       unit_def,
+      equip_template,
       iam_user,
       iam_role,
       iam_permission,

@@ -34,7 +34,9 @@ public enum AssetErrorCode implements ErrorCode {
     POINT_NOT_WRITABLE("AST-024", HttpStatus.UNPROCESSABLE_ENTITY, "点位未开启可写，禁止下发控制指令"),
     UNIT_NOT_FOUND("AST-025", HttpStatus.UNPROCESSABLE_ENTITY, "单位不存在"),
     GATEWAY_FILTER_UNAVAILABLE("AST-026", HttpStatus.UNPROCESSABLE_ENTITY, "按网关过滤点位需采集拓扑（T14）落地后支持"),
-    POINT_LOCATION_REQUIRED("AST-027", HttpStatus.UNPROCESSABLE_ENTITY, "点位必须关联空间或设备，才能按数据权限归属");
+    POINT_LOCATION_REQUIRED("AST-027", HttpStatus.UNPROCESSABLE_ENTITY, "点位必须关联空间或设备，才能按数据权限归属"),
+    TEMPLATE_NOT_FOUND("AST-028", HttpStatus.NOT_FOUND, "设备模板不存在"),
+    TEMPLATE_INVALID("AST-029", HttpStatus.UNPROCESSABLE_ENTITY, "设备模板的点位清单不合法");
 
     private final String code;
     private final HttpStatus status;

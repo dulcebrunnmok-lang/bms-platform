@@ -1,6 +1,7 @@
 -- H2（MODE=PostgreSQL）集成测试用的资产表结构，与 V202612241400__asset_init.sql 保持一致；
 -- 不包含 PostgreSQL 专有的 GIN 索引与所有权限制。
 
+DROP TABLE IF EXISTS equip_template;
 DROP TABLE IF EXISTS point;
 DROP TABLE IF EXISTS unit_def;
 DROP TABLE IF EXISTS brick_mapping;
@@ -193,3 +194,21 @@ INSERT INTO unit_def (code, symbol, quantity, si_factor, si_offset) VALUES
     ('degC', '°C', 'temp', 1, 273.15),
     ('kWh', 'kWh', 'energy', 3600000, 0),
     ('kW', 'kW', 'power', 1000, 0);
+
+CREATE TABLE equip_template (
+    id          BIGINT       PRIMARY KEY,
+    project_id  BIGINT,
+    equip_type  VARCHAR(32)  NOT NULL,
+    name        VARCHAR(128) NOT NULL,
+    markers     VARCHAR(64) ARRAY,
+    point_specs JSONB        NOT NULL,
+    version     INT          NOT NULL DEFAULT 0
+);
+
+INSERT INTO equip_template (id, project_id, equip_type, name, markers, point_specs, version) VALUES
+    (5001, NULL, 'ahu', '定风量空调箱（测试）', ARRAY['ahu'],
+     JSON '[
+       {"semanticKey":"supply-air-temp-sensor","valueType":"ANALOG","unit":"degC","required":true,"writable":false,"displayName":"送风温度","precision":1},
+       {"semanticKey":"supply-air-run-sensor","valueType":"DIGITAL","required":true,"writable":false,"displayName":"送风机运行状态"},
+       {"semanticKey":"supply-air-temp-sp","valueType":"ANALOG","unit":"degC","required":false,"writable":true,"displayName":"送风温度设定","precision":1}
+     ]', 0);
