@@ -14,6 +14,7 @@ rootProject.name = "bms-platform"
 
 // 模块清单见 architecture.md 8.1 与 dev-conventions.md 1
 include(":shared-lib")
+include(":timeseries-lib")
 include(":platform-server")
 include(":ingest-service")
 include(":edge-gateway")

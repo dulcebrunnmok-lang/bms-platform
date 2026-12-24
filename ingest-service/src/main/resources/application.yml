@@ -2,9 +2,39 @@ spring:
   application:
     name: ingest-service
 server:
+  # 只暴露健康检查与指标，不对业务开放 HTTP 接口
   port: 8081
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus,metrics
+  metrics:
+    tags:
+      service: ingest-service
+bms:
+  ingest:
+    # ---- MQTT 上行（mqtt-protocol.md 2、4、5）----
+    mqtt:
+      broker-url: ${BMS_MQTT_URL:tcp://localhost:1883}
+      client-id: ${BMS_INGEST_CLIENT_ID:svc-ingest-local}
+      username: ${BMS_MQTT_USERNAME:ingest}
+      password: ${BMS_MQTT_PASSWORD:}
+      group: ingest
+      qos: 1
+    # ---- 元数据（PostgreSQL，只读）----
+    metadata:
+      jdbc-url: ${BMS_METADATA_JDBC_URL:jdbc:postgresql://localhost:5432/bms}
+      username: ${BMS_METADATA_USERNAME:bms}
+      password: ${BMS_METADATA_PASSWORD:bms}
+    # ---- 时序库（TDengine taosAdapter）----
+    timeseries:
+      jdbc-url: ${BMS_TIMESERIES_JDBC_URL:jdbc:TAOS-RS://localhost:6041/bms_raw}
+      username: ${BMS_TIMESERIES_USERNAME:root}
+      password: ${BMS_TIMESERIES_PASSWORD:taosdata}
+    catalog-refresh-interval: 30s
+    stale-scan-interval: 30s
+    gateway-scan-interval: 30s
+    gateway-offline-timeout: 90s
+    snapshot-batch-size: 2000
+    change-stream-max-length: 1000000

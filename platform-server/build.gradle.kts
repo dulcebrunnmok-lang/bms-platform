@@ -20,6 +20,8 @@ tasks.processResources {
 dependencies {
     implementation(platform(libs.spring.boot.bom))
     implementation(project(":shared-lib"))
+    // 时序访问统一封装在 TimeSeriesRepository（timeseries-lib），驱动随该模块运行期传递
+    implementation(project(":timeseries-lib"))
     implementation(libs.spring.boot.starter.web)
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.spring.boot.starter.aop)
@@ -36,8 +38,6 @@ dependencies {
     // 点位批量导入导出（T15）：Excel（.xlsx）模板与校验报告
     implementation(libs.poi.ooxml)
     implementation(libs.logstash.logback.encoder)
-    // TDengine 访问：只有 timeseries.infra 使用（dev-conventions 2.1-4），驱动只在运行期需要
-    runtimeOnly(libs.taos.jdbc.driver)
 
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.archunit.junit5)
