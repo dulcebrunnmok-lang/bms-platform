@@ -1,3 +1,31 @@
 spring:
   application:
     name: edge-gateway
+  main:
+    web-application-type: none
+
+bms:
+  gateway:
+    project-code: ${BMS_PROJECT_CODE:p1}
+    gateway-code: ${BMS_GATEWAY_CODE:gw-1}
+    platform-base-url: ${BMS_PLATFORM_URL:https://127.0.0.1:8443}
+    data-dir: ${BMS_GATEWAY_DATA:data}
+    status-interval: 30s
+    backfill-rate-per-second: 2000
+    backfill-retention: 72h
+    batch:
+      max-points: 1000
+      flush-interval: 1s
+    mqtt:
+      broker-url: ${BMS_MQTT_URL:ssl://127.0.0.1:8883}
+      username: ${BMS_MQTT_USERNAME:}
+      password: ${BMS_MQTT_PASSWORD:}
+      ca-file: ${BMS_MQTT_CA_FILE:}
+      cert-file: ${BMS_MQTT_CERT_FILE:}
+      key-file: ${BMS_MQTT_KEY_FILE:}
+      keep-alive-seconds: 30
+      qos: 1
+
+logging:
+  level:
+    com.bms.gateway: INFO
