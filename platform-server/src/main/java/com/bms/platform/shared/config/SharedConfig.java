@@ -7,6 +7,7 @@ import com.bms.platform.shared.web.InMemoryIdempotencyStore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 /**
  * 公共基础组件的装配。
@@ -35,5 +36,19 @@ public class SharedConfig {
     @Bean
     public JsonSchemaValidator jsonSchemaValidator() {
         return new JsonSchemaValidator(JsonSchemaValidator.classpath("schemas"));
+    }
+
+    /**
+     * 异步任务线程池（api-design.md 第 4 节）：导出、报表等任务并发度低、单任务耗时长，
+     * 因此使用小核心池 + 有界队列，避免把 Web 线程拖垮。
+     */
+    @Bean(name = "asyncTaskExecutor")
+    public ThreadPoolTaskExecutor asyncTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(200);
+        executor.setThreadNamePrefix("async-task-");
+        return executor;
     }
 }

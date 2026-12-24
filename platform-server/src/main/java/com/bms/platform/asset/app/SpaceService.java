@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bms.platform.asset.api.AssetErrorCode;
+import com.bms.platform.asset.api.SpaceVisibilityLookup;
 import com.bms.platform.asset.app.view.SpaceNodeView;
 import com.bms.platform.asset.app.view.SpaceView;
 import com.bms.platform.asset.domain.SpacePath;
@@ -32,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 空间树（domain-model 4.3）：物化路径、移动子树、数据权限过滤。
  */
 @Service
-public class SpaceService {
+public class SpaceService implements SpaceVisibilityLookup {
 
     /** 同级节点展示顺序：sort_no 升序（空值最后），再按编码。 */
     private static final Comparator<SpaceEntity> DISPLAY_ORDER = Comparator
@@ -273,6 +274,7 @@ public class SpaceService {
     }
 
     /** 当前用户在该项目可见的空间 ID（按数据权限裁剪）。 */
+    @Override
     public List<Long> visibleSpaceIds(long projectId) {
         LambdaQueryWrapper<SpaceEntity> wrapper = Wrappers.lambdaQuery(SpaceEntity.class)
                 .eq(SpaceEntity::getProjectId, projectId);

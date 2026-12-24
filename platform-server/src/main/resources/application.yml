@@ -10,6 +10,13 @@ spring:
     serialization:
       # 时间字段按 ISO 8601 UTC 字符串输出（api-design.md 1）
       write-dates-as-timestamps: false
+  data:
+    redis:
+      # 实时值快照与变化事件（domain-model 第 11 节）
+      host: ${BMS_REDIS_HOST:localhost}
+      port: ${BMS_REDIS_PORT:6379}
+      password: ${BMS_REDIS_PASSWORD:}
+      timeout: 3s
 server:
   port: 8080
 management:
@@ -18,6 +25,16 @@ management:
       exposure:
         include: health,info
 bms:
+  realtime:
+    # 时序库（TDengine taosAdapter REST）：M05 只读
+    timeseries:
+      jdbc-url: ${BMS_TIMESERIES_JDBC_URL:jdbc:TAOS-RS://localhost:6041/bms_raw}
+      username: ${BMS_TIMESERIES_USERNAME:root}
+      password: ${BMS_TIMESERIES_PASSWORD:taosdata}
+    # MGET 批量大小（domain-model 第 11 节：每批不超过 2000 个键）
+    snapshot-batch-size: 2000
+    # CSV 导出目录（一期落本地磁盘，T71 部署时挂载共享卷或替换为 MinIO）
+    export-dir: ${BMS_EXPORT_DIR:./data/exports}
   tenant:
     # 不参与多租户过滤的表（Flyway 历史表）；业务表一律带 project_id，不要在此添加。
     # IAM 表例外：登录/刷新阶段没有 X-Project-Id，且 /me 需要跨项目查询，

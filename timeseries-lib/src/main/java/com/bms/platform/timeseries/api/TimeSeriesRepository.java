@@ -23,6 +23,17 @@ public interface TimeSeriesRepository {
     /** 查询原始数据。 */
     List<TsValue> queryRaw(long pointId, PointValueType type, long fromMillis, long toMillis);
 
+    /**
+     * 查询原始数据，最多返回 {@code limit} 行。
+     *
+     * <p>原始数据的行数取决于采样率，无法只按时长估算，M05 用本方法判断是否超过 maxPoints：
+     * 读取 {@code maxPoints + 1} 行即可知道是否需要升到更粗的精度。
+     */
+    default List<TsValue> queryRaw(long pointId, PointValueType type, long fromMillis, long toMillis, int limit) {
+        List<TsValue> values = queryRaw(pointId, type, fromMillis, toMillis);
+        return values.size() <= limit ? values : values.subList(0, limit);
+    }
+
     /** 查询模拟量降采样数据。 */
     List<AnalogBucket> queryAnalog(long pointId, Resolution resolution, long fromMillis, long toMillis);
 

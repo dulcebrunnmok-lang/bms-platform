@@ -27,6 +27,8 @@ dependencies {
     implementation(libs.spring.boot.starter.aop)
     implementation(libs.spring.boot.starter.actuator)
     implementation(libs.spring.boot.starter.security)
+    // 实时值快照（domain-model 第 11 节：键 rt:pt:{pointId}，由 M04 写入）
+    implementation(libs.spring.boot.starter.data.redis)
     // JWT（Nimbus）与 @PreAuthorize 权限校验，见 api-design.md 第 2 节
     implementation(libs.spring.boot.starter.oauth2.resource.server)
     implementation(libs.mybatis.plus.spring.boot3.starter)

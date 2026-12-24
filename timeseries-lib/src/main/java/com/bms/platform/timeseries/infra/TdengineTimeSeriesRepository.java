@@ -124,6 +124,17 @@ public class TdengineTimeSeriesRepository implements TimeSeriesRepository {
     }
 
     @Override
+    public List<TsValue> queryRaw(long pointId, PointValueType type, long fromMillis, long toMillis, int limit) {
+        return jdbcTemplate.query(TdengineSqlBuilder.selectRawWithLimit(type.family()),
+                (rs, rowNum) -> new TsValue(
+                        rs.getTimestamp(1).getTime(),
+                        rs.getDouble(2),
+                        rs.getInt(3),
+                        rs.getTimestamp(4).getTime()),
+                TdengineSqlBuilder.childTable(pointId), new Timestamp(fromMillis), new Timestamp(toMillis), limit);
+    }
+
+    @Override
     public List<AnalogBucket> queryAnalog(long pointId, Resolution resolution, long fromMillis, long toMillis) {
         requireAggregateResolution(resolution);
         return jdbcTemplate.query(TdengineSqlBuilder.selectAnalog(resolution),

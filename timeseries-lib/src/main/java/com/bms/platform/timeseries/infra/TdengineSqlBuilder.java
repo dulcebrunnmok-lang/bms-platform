@@ -93,6 +93,11 @@ public final class TdengineSqlBuilder {
                 + " WHERE tbname = ? AND ts >= ? AND ts <= ? ORDER BY ts";
     }
 
+    /** 带 LIMIT 的原始数据查询（M05 的 maxPoints 判定）。 */
+    public static String selectRawWithLimit(PointValueType.Family family) {
+        return selectRaw(family) + " LIMIT ?";
+    }
+
     public static String selectAnalog(Resolution resolution) {
         return "SELECT ts, avg_val, min_val, max_val, first_val, last_val, cnt FROM "
                 + AGG_DB + '.' + aggregateStable(PointValueType.Family.ANALOG, resolution)

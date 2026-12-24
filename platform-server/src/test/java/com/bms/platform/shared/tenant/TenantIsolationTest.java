@@ -110,7 +110,7 @@ class TenantIsolationTest {
      */
     @SpringBootApplication(scanBasePackages = "com.bms.platform.shared",
             exclude = {SecurityAutoConfiguration.class, ManagementWebSecurityAutoConfiguration.class})
-    @MapperScan("com.bms.platform.shared.tenant.fixture")
+    @MapperScan({"com.bms.platform.shared.tenant.fixture", "com.bms.platform.shared.asynctask"})
     static class TestApplication {
     }
 }
