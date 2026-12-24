@@ -132,6 +132,30 @@ public class PointService {
         return new PageResult<>(items, page.getTotal(), params.page(), params.size());
     }
 
+    /** GET /points:export：导出当前用户可见、满足过滤条件的全部点位（不分页）。 */
+    public List<PointView> exportPoints(long projectId, Long gatewayId, Long spaceId) {
+        LambdaQueryWrapper<PointEntity> wrapper = Wrappers.lambdaQuery(PointEntity.class)
+                .eq(PointEntity::getProjectId, projectId);
+        if (gatewayId != null) {
+            List<Long> deviceIds = fieldDeviceService.idsByGateway(projectId, gatewayId);
+            if (deviceIds.isEmpty()) {
+                return List.of();
+            }
+            wrapper.in(PointEntity::getFieldDeviceId, deviceIds);
+        }
+        if (spaceId != null) {
+            wrapper.in(PointEntity::getSpaceId, spaceService.subtreeIds(projectId, spaceId));
+        } else if (!accessGuard.hasWholeProject(projectId)) {
+            List<Long> visibleSpaceIds = spaceService.visibleSpaceIds(projectId);
+            if (visibleSpaceIds.isEmpty()) {
+                return List.of();
+            }
+            wrapper.in(PointEntity::getSpaceId, visibleSpaceIds);
+        }
+        wrapper.orderByAsc(PointEntity::getCode);
+        return pointMapper.selectList(wrapper).stream().map(PointService::toView).toList();
+    }
+
     /** GET /points/{id}。 */
     public PointView get(long projectId, long id) {
         return toView(requireVisiblePoint(projectId, id));

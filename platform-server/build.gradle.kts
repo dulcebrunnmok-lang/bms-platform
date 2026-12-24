@@ -33,6 +33,8 @@ dependencies {
     implementation(libs.mapstruct)
     annotationProcessor(libs.mapstruct.processor)
     implementation(libs.json.schema.validator)
+    // 点位批量导入导出（T15）：Excel（.xlsx）模板与校验报告
+    implementation(libs.poi.ooxml)
     implementation(libs.logstash.logback.encoder)
     // TDengine 访问：只有 timeseries.infra 使用（dev-conventions 2.1-4），驱动只在运行期需要
     runtimeOnly(libs.taos.jdbc.driver)

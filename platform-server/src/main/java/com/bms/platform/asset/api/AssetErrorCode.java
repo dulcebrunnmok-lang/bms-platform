@@ -47,7 +47,9 @@ public enum AssetErrorCode implements ErrorCode {
     DISCOVERY_RESULT_NOT_FOUND("AST-037", HttpStatus.NOT_FOUND, "发现结果不存在"),
     DISCOVERY_RESULT_ADOPTED("AST-038", HttpStatus.UNPROCESSABLE_ENTITY, "发现结果已被采纳"),
     DISCOVERY_CHANNEL_MISMATCH("AST-039", HttpStatus.UNPROCESSABLE_ENTITY, "发现结果与目标通道不属于同一网关"),
-    CERTIFICATE_UNAUTHORIZED("AST-040", HttpStatus.UNAUTHORIZED, "网关客户端证书未注册或已失效");
+    CERTIFICATE_UNAUTHORIZED("AST-040", HttpStatus.UNAUTHORIZED, "网关客户端证书未注册或已失效"),
+    IMPORT_TOKEN_INVALID("AST-041", HttpStatus.UNPROCESSABLE_ENTITY, "导入令牌无效、已过期或已提交"),
+    IMPORT_FILE_INVALID("AST-042", HttpStatus.UNPROCESSABLE_ENTITY, "导入文件格式不正确");
 
     private final String code;
     private final HttpStatus status;

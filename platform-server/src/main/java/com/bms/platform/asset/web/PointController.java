@@ -4,9 +4,12 @@ import com.bms.platform.asset.api.AssetPermissionCodes;
 import com.bms.platform.asset.app.AssetAccessGuard;
 import com.bms.platform.asset.app.PointCommand;
 import com.bms.platform.asset.app.PointService;
+import com.bms.platform.asset.app.TagSuggestionService;
 import com.bms.platform.asset.app.view.PointView;
 import com.bms.platform.asset.web.dto.PointResponse;
 import com.bms.platform.asset.web.dto.PointUpsertRequest;
+import com.bms.platform.asset.web.dto.TagSuggestionRequest;
+import com.bms.platform.asset.web.dto.TagSuggestionResponse;
 import com.bms.platform.asset.web.dto.UpdatePointTagsRequest;
 import com.bms.platform.shared.web.PageParams;
 import com.bms.platform.shared.web.PageResult;
@@ -34,12 +37,16 @@ public class PointController {
 
     private final PointService pointService;
 
+    private final TagSuggestionService tagSuggestionService;
+
     private final AssetAccessGuard accessGuard;
 
     private final AssetWebMapper mapper;
 
-    public PointController(PointService pointService, AssetAccessGuard accessGuard, AssetWebMapper mapper) {
+    public PointController(PointService pointService, TagSuggestionService tagSuggestionService,
+            AssetAccessGuard accessGuard, AssetWebMapper mapper) {
         this.pointService = pointService;
+        this.tagSuggestionService = tagSuggestionService;
         this.accessGuard = accessGuard;
         this.mapper = mapper;
     }
@@ -99,6 +106,14 @@ public class PointController {
         long projectId = accessGuard.requireProject();
         return mapper.toResponse(pointService.updateTags(projectId, AssetIds.require(id, "id"),
                 request.markers(), request.tagValues()));
+    }
+
+    @PostMapping("/tag-suggestions")
+    @PreAuthorize("hasAuthority('" + AssetPermissionCodes.POINT_READ + "')")
+    public List<TagSuggestionResponse> suggestTags(@Valid @RequestBody TagSuggestionRequest request) {
+        long projectId = accessGuard.requireProject();
+        List<Long> pointIds = request.pointIds().stream().map(id -> AssetIds.require(id, "pointIds")).toList();
+        return tagSuggestionService.suggest(projectId, pointIds).stream().map(mapper::toResponse).toList();
     }
 
     private static PointCommand toCommand(PointUpsertRequest request) {

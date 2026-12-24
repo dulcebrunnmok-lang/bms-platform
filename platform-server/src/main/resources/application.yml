@@ -1,6 +1,11 @@
 spring:
   application:
     name: platform-server
+  servlet:
+    multipart:
+      # 点位批量导入（T15）文件上限：dev-conventions 第 7 节默认最大 50 MB
+      max-file-size: 50MB
+      max-request-size: 50MB
   jackson:
     serialization:
       # 时间字段按 ISO 8601 UTC 字符串输出（api-design.md 1）
@@ -27,6 +32,7 @@ bms:
       brick_mapping,
       unit_def,
       equip_template,
+      tag_name_rule,
       iam_user,
       iam_role,
       iam_permission,

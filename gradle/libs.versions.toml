@@ -7,6 +7,7 @@ logstashEncoder = "8.0"
 taosJdbc = "3.5.3"
 testcontainers = "1.20.4"
 mapstruct = "1.6.3"
+poi = "5.2.5"
 
 [libraries]
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
@@ -31,6 +32,7 @@ postgresql = { module = "org.postgresql:postgresql" }
 taos-jdbc-driver = { module = "com.taosdata.jdbc:taos-jdbcdriver", version.ref = "taosJdbc" }
 testcontainers-junit-jupiter = { module = "org.testcontainers:junit-jupiter", version.ref = "testcontainers" }
 testcontainers-postgresql = { module = "org.testcontainers:postgresql", version.ref = "testcontainers" }
+poi-ooxml = { module = "org.apache.poi:poi-ooxml", version.ref = "poi" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }

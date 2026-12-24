@@ -1,6 +1,8 @@
 -- H2（MODE=PostgreSQL）集成测试用的资产表结构，与 V202612241400__asset_init.sql 保持一致；
 -- 不包含 PostgreSQL 专有的 GIN 索引与所有权限制。
 
+DROP TABLE IF EXISTS point_import_batch;
+DROP TABLE IF EXISTS tag_name_rule;
 DROP TABLE IF EXISTS gateway_config_notification;
 DROP TABLE IF EXISTS discovery_result;
 DROP TABLE IF EXISTS discovery_request;
@@ -259,6 +261,37 @@ CREATE TABLE gateway_config_notification (
     created_at     TIMESTAMP WITH TIME ZONE,
     published_at   TIMESTAMP WITH TIME ZONE
 );
+
+-- 点位批量导入与标签推荐（T15）
+CREATE TABLE point_import_batch (
+    id            BIGINT       PRIMARY KEY,
+    project_id    BIGINT       NOT NULL,
+    import_token  VARCHAR(64)  NOT NULL,
+    file_name     VARCHAR(256),
+    total         INT          NOT NULL DEFAULT 0,
+    valid_count   INT          NOT NULL DEFAULT 0,
+    invalid_count INT          NOT NULL DEFAULT 0,
+    errors        JSONB,
+    rows          JSONB,
+    status        VARCHAR(16)  NOT NULL DEFAULT 'VALIDATED',
+    created_at    TIMESTAMP WITH TIME ZONE,
+    created_by    BIGINT,
+    expires_at    TIMESTAMP WITH TIME ZONE NOT NULL
+);
+
+CREATE TABLE tag_name_rule (
+    id         BIGINT       PRIMARY KEY,
+    project_id BIGINT,
+    pattern    VARCHAR(256) NOT NULL,
+    markers    VARCHAR(64) ARRAY NOT NULL,
+    confidence NUMERIC(3, 2) NOT NULL DEFAULT 1.0
+);
+
+INSERT INTO tag_name_rule (id, project_id, pattern, markers, confidence) VALUES
+    (6001, NULL, '(?i)(SAT|送风温度|supply.?air.?temp)', ARRAY['supply','air','temp','sensor'], 0.95),
+    (6004, NULL, '(?i)(室内温度|房间温度|zone.?air.?temp|room.?temp)', ARRAY['zone','air','temp','sensor'], 0.90),
+    (6008, NULL, '(?i)(有功电能|电度|kWh|active.?energy)', ARRAY['elec','energy','active','total','sensor'], 0.95),
+    (6012, NULL, '(?i)(运行状态|run.?status|running)', ARRAY['run','sensor'], 0.90);
 
 INSERT INTO tag_def (id, project_id, name, kind, tag_group, applies_to, label_zh) VALUES
     (1, NULL, 'sensor',  'MARKER', 'FUNCTION',  ARRAY['POINT'], '测量值'),
