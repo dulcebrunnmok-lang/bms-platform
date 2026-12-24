@@ -4,6 +4,8 @@ archunit = "1.3.0"
 mybatisPlus = "3.5.7"
 jsonSchemaValidator = "1.5.1"
 logstashEncoder = "8.0"
+taosJdbc = "3.5.3"
+testcontainers = "1.20.4"
 
 [libraries]
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
@@ -17,6 +19,8 @@ mybatis-plus-spring-boot3-starter = { module = "com.baomidou:mybatis-plus-spring
 json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "jsonSchemaValidator" }
 logstash-logback-encoder = { module = "net.logstash.logback:logstash-logback-encoder", version.ref = "logstashEncoder" }
 h2 = { module = "com.h2database:h2" }
+taos-jdbc-driver = { module = "com.taosdata.jdbc:taos-jdbcdriver", version.ref = "taosJdbc" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:junit-jupiter", version.ref = "testcontainers" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }

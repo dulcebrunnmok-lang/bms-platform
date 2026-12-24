@@ -11,11 +11,14 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 COMPOSE_FILE="deploy/compose/docker-compose.dev.yml"
 SQL_FILE="deploy/tdengine/init-tdengine.sql"
+STREAM_FILE="deploy/tdengine/streams.sql"
 
-if [ ! -f "$SQL_FILE" ]; then
-  echo "未找到 $SQL_FILE" >&2
-  exit 1
-fi
+for file in "$SQL_FILE" "$STREAM_FILE"; do
+  if [ ! -f "$file" ]; then
+    echo "未找到 $file" >&2
+    exit 1
+  fi
+done
 
 echo "等待 tdengine 就绪…"
 ready=0
@@ -35,9 +38,13 @@ fi
 echo "执行 $SQL_FILE"
 docker compose -f "$COMPOSE_FILE" exec -T tdengine taos <"$SQL_FILE"
 
-echo "校验：数据库与超级表"
+echo "执行 $STREAM_FILE"
+docker compose -f "$COMPOSE_FILE" exec -T tdengine taos <"$STREAM_FILE"
+
+echo "校验：数据库、超级表与流"
 docker compose -f "$COMPOSE_FILE" exec -T tdengine taos -s "show databases;"
 docker compose -f "$COMPOSE_FILE" exec -T tdengine taos -s "show bms_raw.stables;"
 docker compose -f "$COMPOSE_FILE" exec -T tdengine taos -s "show bms_agg.stables;"
+docker compose -f "$COMPOSE_FILE" exec -T tdengine taos -s "show bms_agg.streams;"
 
 echo "初始化完成（脚本可重复执行）"
