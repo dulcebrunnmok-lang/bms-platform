@@ -8,3 +8,10 @@ management:
     web:
       exposure:
         include: health,info
+bms:
+  tenant:
+    # 不参与多租户过滤的表（Flyway 历史表）；业务表一律带 project_id，不要在此添加
+    ignored-tables: flyway_schema_history
+  idempotency:
+    # 幂等键保留时长（api-design.md 1.1）
+    ttl: 24h
