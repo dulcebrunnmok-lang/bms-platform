@@ -46,6 +46,8 @@ export interface RequestOptions {
   method?: HttpMethod
   body?: unknown
   query?: Record<string, string | number | boolean | null | undefined>
+  /** 额外请求头（如控制接口要求的 Idempotency-Key）。 */
+  headers?: Record<string, string>
   /** 401 时是否尝试刷新 Token 并重放请求；默认 true。 */
   retryOn401?: boolean
 }
@@ -68,8 +70,8 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
  * 收到 401 时先用 Refresh Token 换新 Access Token 再重放一次。
  */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, query, retryOn401 = true } = options
-  const headers: Record<string, string> = {}
+  const { method = 'GET', body, query, headers: extraHeaders, retryOn401 = true } = options
+  const headers: Record<string, string> = { ...(extraHeaders ?? {}) }
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }

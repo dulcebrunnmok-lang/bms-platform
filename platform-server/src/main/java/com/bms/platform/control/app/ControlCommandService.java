@@ -36,7 +36,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
 /**
  * 控制指令服务（M06）：预校验、正式下发、指令记录查询。
  *
@@ -61,6 +60,8 @@ public class ControlCommandService {
 
     private final CurrentValueLookup currentValueLookup;
 
+    private final CommandStatusNotifier statusNotifier;
+
     private final ObjectMapper objectMapper;
 
     private final Duration confirmTokenTtl;
@@ -69,7 +70,8 @@ public class ControlCommandService {
 
     public ControlCommandService(ControlValidationService validationService, ControlCommandMapper commandMapper,
             SnowflakeIdGenerator idGenerator, MqttPublisher mqttPublisher, CommandLock commandLock,
-            ConfirmTokenStore confirmTokenStore, CurrentValueLookup currentValueLookup, ObjectMapper objectMapper,
+            ConfirmTokenStore confirmTokenStore, CurrentValueLookup currentValueLookup,
+            CommandStatusNotifier statusNotifier, ObjectMapper objectMapper,
             @Value("${bms.control.confirm-token-ttl:60s}") Duration confirmTokenTtl,
             @Value("${bms.control.command-expire:30s}") Duration commandExpire) {
         this.validationService = validationService;
@@ -79,6 +81,7 @@ public class ControlCommandService {
         this.commandLock = commandLock;
         this.confirmTokenStore = confirmTokenStore;
         this.currentValueLookup = currentValueLookup;
+        this.statusNotifier = statusNotifier;
         this.objectMapper = objectMapper;
         this.confirmTokenTtl = confirmTokenTtl;
         this.commandExpire = commandExpire;
@@ -175,7 +178,9 @@ public class ControlCommandService {
                 .set(ControlCommandEntity::getStatus, CommandStatus.SENT)
                 .set(ControlCommandEntity::getSentAt, toOffsetDateTime(sentAt))
                 .set(ControlCommandEntity::getUpdatedAt, toOffsetDateTime(sentAt)));
-        return getCommand(projectId, commandId);
+        CommandView view = getCommand(projectId, commandId);
+        statusNotifier.notify(userId, view);
+        return view;
     }
 
     /** GET /control/commands：分页查询指令记录。 */
@@ -295,21 +300,7 @@ public class ControlCommandService {
     }
 
     private static CommandView toView(ControlCommandEntity entity) {
-        return new CommandView(
-                entity.getId(),
-                entity.getPointId(),
-                entity.getEquipId(),
-                entity.getTargetValue(),
-                entity.getSource() == null ? null : entity.getSource().name(),
-                entity.getRequestedBy() == null ? 0L : entity.getRequestedBy(),
-                entity.getStatus() == null ? null : entity.getStatus().name(),
-                entity.getRejectReason(),
-                toInstant(entity.getSentAt()),
-                toInstant(entity.getAckedAt()),
-                entity.getReadbackValue(),
-                toInstant(entity.getExpireAt()),
-                entity.getTraceId(),
-                entity.getReason());
+        return CommandViewMapper.toView(entity);
     }
 
     private String valueJson(Object value) {
@@ -322,9 +313,5 @@ public class ControlCommandService {
 
     private static OffsetDateTime toOffsetDateTime(Instant instant) {
         return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
-    }
-
-    private static Instant toInstant(OffsetDateTime time) {
-        return time == null ? null : time.toInstant();
     }
 }

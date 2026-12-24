@@ -28,11 +28,15 @@ public class CommandAckService {
 
     private final CommandLock commandLock;
 
+    private final CommandStatusNotifier statusNotifier;
+
     private final ObjectMapper objectMapper;
 
-    public CommandAckService(ControlCommandMapper commandMapper, CommandLock commandLock, ObjectMapper objectMapper) {
+    public CommandAckService(ControlCommandMapper commandMapper, CommandLock commandLock,
+            CommandStatusNotifier statusNotifier, ObjectMapper objectMapper) {
         this.commandMapper = commandMapper;
         this.commandLock = commandLock;
+        this.statusNotifier = statusNotifier;
         this.objectMapper = objectMapper;
     }
 
@@ -100,6 +104,10 @@ public class CommandAckService {
                 .set(status == CommandStatus.FAILED, ControlCommandEntity::getRejectReason, rejectReason));
         if (updated > 0) {
             commandLock.unlock(entity.getProjectId(), entity.getPointId(), entity.getId());
+            ControlCommandEntity latest = commandMapper.selectById(entity.getId());
+            if (latest != null) {
+                statusNotifier.notify(latest.getRequestedBy(), CommandViewMapper.toView(latest));
+            }
         }
     }
 

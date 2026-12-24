@@ -46,6 +46,7 @@ interface Harness {
   states: ConnectionState[]
   values: RealtimeValue[]
   acks: unknown[]
+  commands: unknown[]
 }
 
 function createHarness(overrides: Partial<RealtimeClientOptions> = {}): Harness {
@@ -53,17 +54,19 @@ function createHarness(overrides: Partial<RealtimeClientOptions> = {}): Harness 
   const states: ConnectionState[] = []
   const values: RealtimeValue[] = []
   const acks: unknown[] = []
+  const commands: unknown[] = []
   const client = new RealtimeClient({
     transport,
     getAccessToken: () => 'token-1',
     getProjectId: () => '9',
     onValues: (items) => values.push(...items),
     onAck: (ack) => acks.push(ack),
+    onCommand: (message) => commands.push(message),
     onStateChange: (state) => states.push(state),
     random: () => 0,
     ...overrides,
   })
-  return { client, transport, states, values, acks }
+  return { client, transport, states, values, acks, commands }
 }
 
 afterEach(() => {
@@ -161,6 +164,39 @@ describe('RealtimeClient', () => {
 
     expect(acks).toEqual([
       { t: 'rt.ack', viewId: 'view-1', accepted: 1, ignored: ['999'], reason: null },
+    ])
+  })
+
+  it('message_whenCommandStatus_shouldNotifyOnCommand', () => {
+    const { client, transport, commands } = createHarness()
+
+    client.connect()
+    transport.connect()
+    transport.push(
+      JSON.stringify({
+        t: 'cmd.status',
+        command: { id: '1001', pointId: '100', status: 'TIMEOUT', targetValue: 22.5 },
+      }),
+    )
+
+    expect(commands).toEqual([
+      {
+        t: 'cmd.status',
+        command: {
+          id: '1001',
+          pointId: '100',
+          status: 'TIMEOUT',
+          targetValue: 22.5,
+          equipId: undefined,
+          source: undefined,
+          requestedBy: undefined,
+          rejectReason: null,
+          sentAt: undefined,
+          ackedAt: undefined,
+          readbackValue: null,
+          expireAt: undefined,
+        },
+      },
     ])
   })
 

@@ -4,6 +4,7 @@ import { defineStore } from 'pinia'
 import { RealtimeClient } from '@/realtime/client'
 import { StompTransport } from '@/realtime/stompTransport'
 import type {
+  CommandStatusMessage,
   ConnectionState,
   RealtimeAckMessage,
   RealtimeValue,
@@ -28,7 +29,11 @@ export const useRealtimeStore = defineStore('realtime', () => {
 
   const ack = ref<RealtimeAckMessage | null>(null)
 
+  const lastCommand = ref<CommandStatusMessage | null>(null)
+
   const isCommunicationLost = computed(() => connection.value !== 'connected')
+
+  const commandListeners = new Set<(message: CommandStatusMessage) => void>()
 
   let client: RealtimeClient | null = null
 
@@ -44,6 +49,7 @@ export const useRealtimeStore = defineStore('realtime', () => {
       onValues: mergeValues,
       onAck: setAck,
       onStateChange: setConnection,
+      onCommand: setCommand,
     })
     return client
   }
@@ -88,6 +94,19 @@ export const useRealtimeStore = defineStore('realtime', () => {
     ack.value = message
   }
 
+  function setCommand(message: CommandStatusMessage): void {
+    lastCommand.value = message
+    for (const listener of commandListeners) {
+      listener(message)
+    }
+  }
+
+  /** 注册指令状态推送监听；返回取消函数。 */
+  function onCommand(listener: (message: CommandStatusMessage) => void): () => void {
+    commandListeners.add(listener)
+    return () => commandListeners.delete(listener)
+  }
+
   function setConnection(state: ConnectionState, reason?: string): void {
     connection.value = state
     connectionReason.value = reason ?? null
@@ -101,6 +120,8 @@ export const useRealtimeStore = defineStore('realtime', () => {
     values.value = {}
     lastMessageAt.value = 0
     ack.value = null
+    lastCommand.value = null
+    commandListeners.clear()
   }
 
   return {
@@ -109,6 +130,7 @@ export const useRealtimeStore = defineStore('realtime', () => {
     values,
     lastMessageAt,
     ack,
+    lastCommand,
     isCommunicationLost,
     connect,
     disconnect,
@@ -117,6 +139,8 @@ export const useRealtimeStore = defineStore('realtime', () => {
     unsubscribeView,
     mergeValues,
     setAck,
+    setCommand,
+    onCommand,
     setConnection,
     reset,
   }

@@ -57,6 +57,8 @@
                 <th>实时值</th>
                 <th>质量</th>
                 <th>更新时间</th>
+                <th>控制状态</th>
+                <th>操作</th>
               </tr>
             </thead>
             <tbody>
@@ -70,15 +72,39 @@
                   {{ displayQuality(point) }}
                 </td>
                 <td class="mono">{{ displayTime(point) }}</td>
+                <td>
+                  <span
+                    v-if="commandStatusFor(point) != null"
+                    class="command-status"
+                    :class="`command-${commandStatusFor(point)?.tone}`"
+                    :title="commandStatusFor(point)?.hint ?? ''"
+                  >
+                    {{ commandStatusFor(point)?.label }}
+                  </span>
+                  <span v-else class="empty-inline">—</span>
+                </td>
+                <td>
+                  <button
+                    v-if="point.writable && point.enabled"
+                    type="button"
+                    class="control-button"
+                    @click="openControl(point)"
+                  >
+                    控制
+                  </button>
+                  <span v-else class="empty-inline">只读</span>
+                </td>
               </tr>
               <tr v-if="points.length === 0">
-                <td colspan="5" class="empty">暂无点位</td>
+                <td colspan="7" class="empty">暂无点位</td>
               </tr>
             </tbody>
           </table>
         </div>
       </section>
     </div>
+
+    <ControlConfirmDialog v-model="controlDialogVisible" :point="controlPoint" />
   </section>
 </template>
 
@@ -89,12 +115,17 @@ import { assetApi, type Equipment, type Point, type SpaceNode } from '@/api/asse
 import { ApiError } from '@/api/http'
 import ConnectionStatus from '@/components/ConnectionStatus.vue'
 import SpaceTreeNode from '@/components/SpaceTreeNode.vue'
+import { describeStatus } from '@/modules/control/commandStatus'
+import ControlConfirmDialog from '@/modules/control/components/ControlConfirmDialog.vue'
+import type { ControlPointInfo } from '@/modules/control/types'
 import { decodeQuality } from '@/modules/monitor/quality'
 import { useAuthStore } from '@/stores/auth'
+import { useControlStore } from '@/stores/control'
 import { useRealtimeStore } from '@/stores/realtime'
 
 const auth = useAuthStore()
 const realtime = useRealtimeStore()
+const control = useControlStore()
 
 const tree = ref<SpaceNode[]>([])
 const equipments = ref<Equipment[]>([])
@@ -102,14 +133,36 @@ const points = ref<Point[]>([])
 const selectedSpaceId = ref<string | null>(null)
 const selectedEquipId = ref<string | null>(null)
 const errorMessage = ref<string | null>(null)
+const controlDialogVisible = ref(false)
+const selectedPoint = ref<Point | null>(null)
+const protocolByFieldDevice = ref<Record<string, string>>({})
 
 let viewId: string | null = null
+let protocolsLoaded = false
 
 const selectedEquipment = computed(
   () => equipments.value.find((equipment) => equipment.id === selectedEquipId.value) ?? null,
 )
 
+/** 控制对话框使用的点位信息；协议加载完成后自动补全。 */
+const controlPoint = computed<ControlPointInfo | null>(() => {
+  const point = selectedPoint.value
+  if (point == null) {
+    return null
+  }
+  const live = realtime.values[point.id]?.value ?? null
+  return {
+    id: point.id,
+    name: point.name,
+    unit: point.unit ?? null,
+    valueType: point.valueType,
+    protocol: point.fieldDeviceId == null ? null : (protocolByFieldDevice.value[point.fieldDeviceId] ?? null),
+    currentValue: live,
+  }
+})
+
 onMounted(() => {
+  control.ensurePushListener()
   void loadTree()
 })
 
@@ -126,6 +179,10 @@ watch(
     points.value = []
     selectedSpaceId.value = null
     selectedEquipId.value = null
+    controlDialogVisible.value = false
+    selectedPoint.value = null
+    protocolByFieldDevice.value = {}
+    protocolsLoaded = false
     await loadTree()
   },
 )
@@ -155,13 +212,45 @@ async function loadTree(): Promise<void> {
     }
     await loadEquipments()
     await loadPoints()
+    void loadProtocols()
   } catch (error) {
     errorMessage.value = toMessage(error)
   }
 }
 
-async function loadEquipments(): Promise<void> {
-  if (selectedSpaceId.value == null) {
+/**
+ * 预加载点位协议（点位 → 通信设备 → 通道）：仅用于 Modbus 无优先级提示与“释放平台控制”按钮。
+ * 失败时保持协议未知，不影响控制本身。
+ */
+async function loadProtocols(): Promise<void> {
+  if (protocolsLoaded) {
+    return
+  }
+  protocolsLoaded = true
+  try {
+    const gateways = await assetApi.listGateways()
+    const channelLists = await Promise.all(gateways.map((gateway) => assetApi.listChannels(gateway.id)))
+    const protocolByChannel: Record<string, string> = {}
+    for (const channels of channelLists) {
+      for (const channel of channels) {
+        protocolByChannel[channel.id] = channel.protocol
+      }
+    }
+    const devices = await assetApi.listFieldDevices()
+    const map: Record<string, string> = {}
+    for (const device of devices) {
+      const protocol = protocolByChannel[device.channelId]
+      if (protocol != null) {
+        map[device.id] = protocol
+      }
+    }
+    protocolByFieldDevice.value = map
+  } catch {
+    protocolByFieldDevice.value = {}
+  }
+}
+
+async function loadEquipments(): Promise<void> {  if (selectedSpaceId.value == null) {
     equipments.value = []
     return
   }
@@ -273,6 +362,16 @@ function displayTime(point: Point): string {
     return '—'
   }
   return new Date(value.ts).toLocaleTimeString('zh-CN', { hour12: false })
+}
+
+function commandStatusFor(point: Point) {
+  const command = control.latestForPoint(point.id)
+  return command == null ? null : describeStatus(command.status)
+}
+
+function openControl(point: Point): void {
+  selectedPoint.value = point
+  controlDialogVisible.value = true
 }
 
 function toMessage(error: unknown): string {
@@ -429,6 +528,50 @@ function toMessage(error: unknown): string {
 .mono {
   font-family: 'JetBrains Mono', Consolas, monospace;
   font-size: 12px;
+}
+
+.command-status {
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 12px;
+}
+
+.command-success {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.command-warning {
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.command-danger {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.command-info {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.control-button {
+  padding: 2px 8px;
+  border: 1px solid var(--bms-border);
+  border-radius: 4px;
+  background: var(--bms-bg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.control-button:hover {
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+.empty-inline {
+  color: var(--bms-text-secondary);
 }
 
 .empty {

@@ -21,6 +21,7 @@ import com.bms.platform.control.api.ControlPermissionCodes;
 import com.bms.platform.control.app.CommandAckService;
 import com.bms.platform.control.app.CommandLock;
 import com.bms.platform.control.app.CommandRateLimiter;
+import com.bms.platform.control.app.CommandStatusNotifier;
 import com.bms.platform.control.app.CommandTimeoutService;
 import com.bms.platform.control.app.ConfirmTokenPayload;
 import com.bms.platform.control.app.ConfirmTokenStore;
@@ -148,6 +149,9 @@ class ControlCommandIntegrationTest {
 
     @MockBean
     private AuditTrail auditTrail;
+
+    @MockBean
+    private CommandStatusNotifier statusNotifier;
 
     private ControlPointRef point;
 
@@ -360,6 +364,7 @@ class ControlCommandIntegrationTest {
         assertThat(envelope.path("body").path("value").asDouble()).isEqualTo(22.5D);
         assertThat(envelope.path("body").path("priority").asInt()).isEqualTo(8);
         assertThat(envelope.path("body").path("readback").path("timeoutMs").asLong()).isEqualTo(10_000L);
+        verify(statusNotifier).notify(eq(USER_ID), any());
     }
 
     @Test
@@ -407,6 +412,7 @@ class ControlCommandIntegrationTest {
 
         assertThat(commandStatus(888L)).isEqualTo("TIMEOUT");
         verify(commandLock).unlock(PROJECT_ID, POINT_ID, 888L);
+        verify(statusNotifier).notify(eq(USER_ID), any());
     }
 
     // ---------- 记录查询与设置 ----------

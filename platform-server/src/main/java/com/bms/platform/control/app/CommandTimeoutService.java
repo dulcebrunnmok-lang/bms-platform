@@ -28,9 +28,13 @@ public class CommandTimeoutService {
 
     private final CommandLock commandLock;
 
-    public CommandTimeoutService(ControlCommandMapper commandMapper, CommandLock commandLock) {
+    private final CommandStatusNotifier statusNotifier;
+
+    public CommandTimeoutService(ControlCommandMapper commandMapper, CommandLock commandLock,
+            CommandStatusNotifier statusNotifier) {
         this.commandMapper = commandMapper;
         this.commandLock = commandLock;
+        this.statusNotifier = statusNotifier;
     }
 
     /** 定时扫描；跨项目查询，使用 {@link TenantIgnore} 并显式按状态过滤。 */
@@ -57,6 +61,10 @@ public class CommandTimeoutService {
         } catch (RuntimeException ex) {
             // 锁本身有 60 秒过期时间兜底；Redis 故障不应阻塞超时状态落库
             log.warn("释放超时指令的点位锁失败 cmdId={}", command.getId(), ex);
+        }
+        ControlCommandEntity latest = commandMapper.selectById(command.getId());
+        if (latest != null) {
+            statusNotifier.notify(latest.getRequestedBy(), CommandViewMapper.toView(latest));
         }
     }
 }

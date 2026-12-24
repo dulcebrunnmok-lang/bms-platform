@@ -29,3 +29,28 @@ export const SUBSCRIBE_DESTINATION = '/app/rt.subscribe'
 export const UNSUBSCRIBE_DESTINATION = '/app/rt.unsubscribe'
 
 export const USER_QUEUE_DESTINATION = '/user/queue/rt'
+
+/** 控制指令状态推送目的地（api-design.md 5.3）。 */
+export const COMMAND_QUEUE_DESTINATION = '/user/queue/cmd'
+
+/** 指令状态快照（control-safety.md 第 5 节，字段与 ControlCommand 一致）。 */
+export interface CommandStatusSnapshot {
+  id: string
+  pointId: string
+  equipId?: string
+  targetValue?: number | boolean | null
+  source?: string
+  requestedBy?: string
+  status: string
+  rejectReason?: string | null
+  sentAt?: string
+  ackedAt?: string
+  readbackValue?: number | null
+  expireAt?: string
+}
+
+/** 指令状态推送帧：{"t":"cmd.status","command":{...}}。 */
+export interface CommandStatusMessage {
+  t: 'cmd.status'
+  command: CommandStatusSnapshot
+}

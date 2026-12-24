@@ -7,6 +7,12 @@ export type Equipment = AssetsComponents['schemas']['Equipment']
 
 export type Point = AssetsComponents['schemas']['Point']
 
+export type Gateway = AssetsComponents['schemas']['Gateway']
+
+export type Channel = AssetsComponents['schemas']['Channel']
+
+export type FieldDevice = AssetsComponents['schemas']['FieldDevice']
+
 export interface Page<T> {
   items: T[]
   total: number
@@ -60,5 +66,20 @@ export const assetApi = {
         size: params.size ?? 200,
       },
     })
+  },
+
+  async listGateways(): Promise<Gateway[]> {
+    const page = await apiRequest<Page<Gateway>>('/api/v1/gateways', {
+      query: { page: 1, size: 200 },
+    })
+    return page.items
+  },
+
+  listChannels(gatewayId: string): Promise<Channel[]> {
+    return apiRequest<Channel[]>('/api/v1/channels', { query: { gatewayId } })
+  },
+
+  listFieldDevices(channelId?: string): Promise<FieldDevice[]> {
+    return apiRequest<FieldDevice[]>('/api/v1/field-devices', { query: { channelId } })
   },
 }

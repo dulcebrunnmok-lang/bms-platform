@@ -3,6 +3,8 @@ import type { RealtimeTransport, RealtimeTransportHandlers } from './stompTransp
 import {
   SUBSCRIBE_DESTINATION,
   UNSUBSCRIBE_DESTINATION,
+  type CommandStatusMessage,
+  type CommandStatusSnapshot,
   type ConnectionState,
   type RealtimeAckMessage,
   type RealtimeValue,
@@ -15,6 +17,7 @@ export interface RealtimeClientOptions {
   onValues(values: RealtimeValue[]): void
   onAck(ack: RealtimeAckMessage): void
   onStateChange(state: ConnectionState, reason?: string): void
+  onCommand?(message: CommandStatusMessage): void
   random?: () => number
 }
 
@@ -171,6 +174,13 @@ export class RealtimeClient {
           : [],
         reason: typeof message.reason === 'string' ? message.reason : null,
       })
+      return
+    }
+    if (message.t === 'cmd.status' && this.options.onCommand != null) {
+      const command = toCommandStatus(message.command)
+      if (command != null) {
+        this.options.onCommand({ t: 'cmd.status', command })
+      }
     }
   }
 
@@ -192,4 +202,33 @@ function toRealtimeValue(item: unknown): RealtimeValue | null {
     return null
   }
   return { pointId, ts, value: value as number | null, quality }
+}
+
+function toCommandStatus(raw: unknown): CommandStatusSnapshot | null {
+  if (typeof raw !== 'object' || raw == null) {
+    return null
+  }
+  const command = raw as Record<string, unknown>
+  if (typeof command.id !== 'string' || typeof command.pointId !== 'string' || typeof command.status !== 'string') {
+    return null
+  }
+  return {
+    id: command.id,
+    pointId: command.pointId,
+    equipId: typeof command.equipId === 'string' ? command.equipId : undefined,
+    targetValue:
+      command.targetValue === null ||
+      typeof command.targetValue === 'number' ||
+      typeof command.targetValue === 'boolean'
+        ? command.targetValue
+        : undefined,
+    source: typeof command.source === 'string' ? command.source : undefined,
+    requestedBy: typeof command.requestedBy === 'string' ? command.requestedBy : undefined,
+    status: command.status,
+    rejectReason: typeof command.rejectReason === 'string' ? command.rejectReason : null,
+    sentAt: typeof command.sentAt === 'string' ? command.sentAt : undefined,
+    ackedAt: typeof command.ackedAt === 'string' ? command.ackedAt : undefined,
+    readbackValue: typeof command.readbackValue === 'number' ? command.readbackValue : null,
+    expireAt: typeof command.expireAt === 'string' ? command.expireAt : undefined,
+  }
 }
