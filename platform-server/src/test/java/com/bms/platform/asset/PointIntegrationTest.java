@@ -105,6 +105,7 @@ class PointIntegrationTest {
         insertSpace(20L, PROJECT_ID, null, "SITE", "/20/", 1);
         jdbcTemplate.update("INSERT INTO equipment (id, project_id, code, name, equip_type, space_id, version, "
                 + "deleted) VALUES (?, ?, 'FAN-6001', '风机', 'fan', 10, 0, FALSE)", FAN_EQUIPMENT_ID, PROJECT_ID);
+        insertTopology();
 
         TenantContext.set(PROJECT_ID, USER_ID);
         signIn(USER_ID);
@@ -361,6 +362,18 @@ class PointIntegrationTest {
         jdbcTemplate.update("INSERT INTO space (id, project_id, parent_id, type, code, name, path, depth, version, "
                         + "deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, FALSE)",
                 id, projectId, parentId, type, "S-" + id, "空间" + id, path, depth);
+    }
+
+    /** 点位引用的通信设备必须真实存在（不变量 8）：网关 7000 / 通道 7002 / 设备 7001。 */
+    private void insertTopology() {
+        jdbcTemplate.update("INSERT INTO gateway (id, project_id, code, name, config_version, enabled, version, "
+                + "deleted) VALUES (7000, ?, 'gw-test', '测试网关', 1, TRUE, 0, FALSE)", PROJECT_ID);
+        jdbcTemplate.update("INSERT INTO channel (id, project_id, gateway_id, name, protocol, params, enabled, "
+                        + "version, deleted) VALUES (7002, ?, 7000, '测试通道', 'BACNET_IP', "
+                        + "JSON '{\"udpPort\":47808}', TRUE, 0, FALSE)", PROJECT_ID);
+        jdbcTemplate.update("INSERT INTO field_device (id, project_id, channel_id, name, address, enabled, version, "
+                        + "deleted) VALUES (7001, ?, 7002, '测试设备', JSON '{\"deviceInstance\":1001}', TRUE, 0, FALSE)",
+                PROJECT_ID);
     }
 
     private void signIn(long userId) {

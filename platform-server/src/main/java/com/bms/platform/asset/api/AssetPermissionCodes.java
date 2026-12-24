@@ -32,6 +32,24 @@ public final class AssetPermissionCodes {
     /** 维护点位与标签。 */
     public static final String POINT_WRITE = "ast:point:write";
 
+    /** 查看采集网关与设备发现结果。 */
+    public static final String GATEWAY_READ = "ast:gateway:read";
+
+    /** 维护采集网关、发起并采纳设备发现。 */
+    public static final String GATEWAY_WRITE = "ast:gateway:write";
+
+    /** 查看通道。 */
+    public static final String CHANNEL_READ = "ast:channel:read";
+
+    /** 维护通道。 */
+    public static final String CHANNEL_WRITE = "ast:channel:write";
+
+    /** 查看通信设备。 */
+    public static final String DEVICE_READ = "ast:device:read";
+
+    /** 维护通信设备。 */
+    public static final String DEVICE_WRITE = "ast:device:write";
+
     private AssetPermissionCodes() {
     }
 }

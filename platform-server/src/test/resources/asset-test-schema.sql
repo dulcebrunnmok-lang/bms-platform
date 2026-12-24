@@ -1,6 +1,12 @@
 -- H2（MODE=PostgreSQL）集成测试用的资产表结构，与 V202612241400__asset_init.sql 保持一致；
 -- 不包含 PostgreSQL 专有的 GIN 索引与所有权限制。
 
+DROP TABLE IF EXISTS gateway_config_notification;
+DROP TABLE IF EXISTS discovery_result;
+DROP TABLE IF EXISTS discovery_request;
+DROP TABLE IF EXISTS field_device;
+DROP TABLE IF EXISTS channel;
+DROP TABLE IF EXISTS gateway;
 DROP TABLE IF EXISTS equip_template;
 DROP TABLE IF EXISTS point;
 DROP TABLE IF EXISTS unit_def;
@@ -163,7 +169,97 @@ CREATE TABLE point (
     deleted         BOOLEAN      NOT NULL DEFAULT FALSE
 );
 
--- 测试用最小字典：语义键排序、Brick 匹配与单位校验
+-- 采集拓扑（T14）
+CREATE TABLE gateway (
+    id                     BIGINT       PRIMARY KEY,
+    project_id             BIGINT       NOT NULL,
+    code                   VARCHAR(32)  NOT NULL,
+    name                   VARCHAR(128) NOT NULL,
+    space_id               BIGINT,
+    cert_fingerprint       VARCHAR(128),
+    config_version         BIGINT       NOT NULL DEFAULT 1,
+    applied_config_version BIGINT,
+    sw_version             VARCHAR(32),
+    last_seen_at           TIMESTAMP WITH TIME ZONE,
+    enabled                BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at             TIMESTAMP WITH TIME ZONE,
+    updated_at             TIMESTAMP WITH TIME ZONE,
+    created_by             BIGINT,
+    updated_by             BIGINT,
+    version                INT          NOT NULL DEFAULT 0,
+    deleted                BOOLEAN      NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE channel (
+    id         BIGINT       PRIMARY KEY,
+    project_id BIGINT       NOT NULL,
+    gateway_id BIGINT       NOT NULL,
+    name       VARCHAR(128) NOT NULL,
+    protocol   VARCHAR(32)  NOT NULL,
+    params     JSONB        NOT NULL,
+    enabled    BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE,
+    updated_at TIMESTAMP WITH TIME ZONE,
+    created_by BIGINT,
+    updated_by BIGINT,
+    version    INT          NOT NULL DEFAULT 0,
+    deleted    BOOLEAN      NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE field_device (
+    id             BIGINT       PRIMARY KEY,
+    project_id     BIGINT       NOT NULL,
+    channel_id     BIGINT       NOT NULL,
+    name           VARCHAR(128) NOT NULL,
+    address        JSONB        NOT NULL,
+    vendor         VARCHAR(64),
+    model          VARCHAR(64),
+    default_poll_s INT,
+    enabled        BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at     TIMESTAMP WITH TIME ZONE,
+    updated_at     TIMESTAMP WITH TIME ZONE,
+    created_by     BIGINT,
+    updated_by     BIGINT,
+    version        INT          NOT NULL DEFAULT 0,
+    deleted        BOOLEAN      NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE discovery_request (
+    id         BIGINT      PRIMARY KEY,
+    project_id BIGINT      NOT NULL,
+    gateway_id BIGINT      NOT NULL,
+    channel_id BIGINT      NOT NULL,
+    req_id     VARCHAR(64) NOT NULL,
+    kind       VARCHAR(16) NOT NULL,
+    params     JSONB,
+    status     VARCHAR(16) NOT NULL DEFAULT 'REQUESTED',
+    created_at TIMESTAMP WITH TIME ZONE
+);
+
+CREATE TABLE discovery_result (
+    id              BIGINT       PRIMARY KEY,
+    project_id      BIGINT       NOT NULL,
+    gateway_id      BIGINT       NOT NULL,
+    req_id          VARCHAR(64)  NOT NULL,
+    device_instance INT          NOT NULL,
+    device_name     VARCHAR(128),
+    objects         JSONB,
+    adopted         BOOLEAN      NOT NULL DEFAULT FALSE,
+    discovered_at   TIMESTAMP WITH TIME ZONE
+);
+
+CREATE TABLE gateway_config_notification (
+    id             BIGINT       PRIMARY KEY,
+    project_id     BIGINT       NOT NULL,
+    gateway_id     BIGINT       NOT NULL,
+    config_version BIGINT       NOT NULL,
+    topic          VARCHAR(256) NOT NULL,
+    payload        JSONB        NOT NULL,
+    status         VARCHAR(16)  NOT NULL DEFAULT 'PENDING',
+    created_at     TIMESTAMP WITH TIME ZONE,
+    published_at   TIMESTAMP WITH TIME ZONE
+);
+
 INSERT INTO tag_def (id, project_id, name, kind, tag_group, applies_to, label_zh) VALUES
     (1, NULL, 'sensor',  'MARKER', 'FUNCTION',  ARRAY['POINT'], '测量值'),
     (2, NULL, 'sp',      'MARKER', 'FUNCTION',  ARRAY['POINT'], '设定值'),

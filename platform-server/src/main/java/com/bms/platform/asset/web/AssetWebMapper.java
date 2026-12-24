@@ -1,14 +1,28 @@
 package com.bms.platform.asset.web;
 
+import com.bms.platform.asset.app.view.AdoptResultView;
+import com.bms.platform.asset.app.view.ChannelView;
+import com.bms.platform.asset.app.view.ConfigStatusView;
+import com.bms.platform.asset.app.view.DiscoveryResultView;
 import com.bms.platform.asset.app.view.EquipTemplateView;
 import com.bms.platform.asset.app.view.EquipmentView;
+import com.bms.platform.asset.app.view.FieldDeviceView;
+import com.bms.platform.asset.app.view.GatewayConfigView;
+import com.bms.platform.asset.app.view.GatewayView;
 import com.bms.platform.asset.app.view.PointView;
 import com.bms.platform.asset.app.view.RelationView;
 import com.bms.platform.asset.app.view.SpaceView;
 import com.bms.platform.asset.app.view.TagDefView;
 import com.bms.platform.asset.app.view.UnitDefView;
+import com.bms.platform.asset.web.dto.AdoptResultResponse;
+import com.bms.platform.asset.web.dto.ChannelResponse;
+import com.bms.platform.asset.web.dto.ConfigStatusResponse;
+import com.bms.platform.asset.web.dto.DiscoveryResultResponse;
 import com.bms.platform.asset.web.dto.EquipTemplateResponse;
 import com.bms.platform.asset.web.dto.EquipmentResponse;
+import com.bms.platform.asset.web.dto.FieldDeviceResponse;
+import com.bms.platform.asset.web.dto.GatewayConfigResponse;
+import com.bms.platform.asset.web.dto.GatewayResponse;
 import com.bms.platform.asset.web.dto.PointResponse;
 import com.bms.platform.asset.web.dto.RelationResponse;
 import com.bms.platform.asset.web.dto.SpaceNodeResponse;
@@ -44,4 +58,26 @@ public interface AssetWebMapper {
     UnitDefResponse toResponse(UnitDefView view);
 
     EquipTemplateResponse toResponse(EquipTemplateView view);
+
+    GatewayResponse toResponse(GatewayView view);
+
+    ChannelResponse toResponse(ChannelView view);
+
+    FieldDeviceResponse toResponse(FieldDeviceView view);
+
+    ConfigStatusResponse toResponse(ConfigStatusView view);
+
+    DiscoveryResultResponse toResponse(DiscoveryResultView view);
+
+    AdoptResultResponse toResponse(AdoptResultView view);
+
+    GatewayConfigResponse toResponse(GatewayConfigView view);
+
+    GatewayConfigResponse.GatewayInfo toResponse(GatewayConfigView.GatewayInfo info);
+
+    GatewayConfigResponse.ChannelConfig toResponse(GatewayConfigView.ChannelConfig config);
+
+    GatewayConfigResponse.FieldDeviceConfig toResponse(GatewayConfigView.FieldDeviceConfig config);
+
+    GatewayConfigResponse.PointConfig toResponse(GatewayConfigView.PointConfig config);
 }

@@ -6,9 +6,11 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bms.platform.asset.api.AssetErrorCode;
 import com.bms.platform.asset.app.view.PointView;
+import com.bms.platform.asset.domain.ChannelProtocol;
 import com.bms.platform.asset.domain.ExpressionCycleDetector;
 import com.bms.platform.asset.domain.PointExpression;
 import com.bms.platform.asset.domain.PointSourceType;
+import com.bms.platform.asset.infra.entity.ChannelEntity;
 import com.bms.platform.asset.infra.entity.EquipmentEntity;
 import com.bms.platform.asset.infra.entity.PointEntity;
 import com.bms.platform.asset.infra.entity.UnitDefEntity;
@@ -57,6 +59,10 @@ public class PointService {
 
     private final TagSemanticService tagSemanticService;
 
+    private final FieldDeviceService fieldDeviceService;
+
+    private final TopologyConfigVersionService configVersionService;
+
     private final UnitDefMapper unitDefMapper;
 
     private final JsonSchemaValidator schemaValidator;
@@ -68,13 +74,16 @@ public class PointService {
     private final SnowflakeIdGenerator idGenerator;
 
     public PointService(PointMapper pointMapper, SpaceService spaceService, EquipmentService equipmentService,
-            TagSemanticService tagSemanticService, UnitDefMapper unitDefMapper,
+            TagSemanticService tagSemanticService, FieldDeviceService fieldDeviceService,
+            TopologyConfigVersionService configVersionService, UnitDefMapper unitDefMapper,
             JsonSchemaValidator schemaValidator, ObjectMapper objectMapper, AssetAccessGuard accessGuard,
             SnowflakeIdGenerator idGenerator) {
         this.pointMapper = pointMapper;
         this.spaceService = spaceService;
         this.equipmentService = equipmentService;
         this.tagSemanticService = tagSemanticService;
+        this.fieldDeviceService = fieldDeviceService;
+        this.configVersionService = configVersionService;
         this.unitDefMapper = unitDefMapper;
         this.schemaValidator = schemaValidator;
         this.objectMapper = objectMapper;
@@ -82,15 +91,18 @@ public class PointService {
         this.idGenerator = idGenerator;
     }
 
-    /** GET /points：支持 markers、semanticKey、equipType、spaceId（含子树）、writable 过滤。 */
+    /** GET /points：支持 markers、semanticKey、equipType、spaceId（含子树）、gatewayId、writable 过滤。 */
     public PageResult<PointView> list(long projectId, PageParams params, String markersCsv, String semanticKey,
             String equipType, Long spaceId, Long gatewayId, Boolean writable) {
-        if (gatewayId != null) {
-            throw new BizException(AssetErrorCode.GATEWAY_FILTER_UNAVAILABLE,
-                    "按网关过滤点位需要 field_device / channel（T14 采集拓扑）落地后支持");
-        }
         LambdaQueryWrapper<PointEntity> wrapper = Wrappers.lambdaQuery(PointEntity.class)
                 .eq(PointEntity::getProjectId, projectId);
+        if (gatewayId != null) {
+            List<Long> deviceIds = fieldDeviceService.idsByGateway(projectId, gatewayId);
+            if (deviceIds.isEmpty()) {
+                return PageResult.empty(params);
+            }
+            wrapper.in(PointEntity::getFieldDeviceId, deviceIds);
+        }
         if (spaceId != null) {
             wrapper.in(PointEntity::getSpaceId, spaceService.subtreeIds(projectId, spaceId));
         } else if (!accessGuard.hasWholeProject(projectId)) {
@@ -128,6 +140,28 @@ public class PointService {
     /** POST /points。 */
     @Transactional
     public PointView create(long projectId, PointCommand command) {
+        PointEntity entity = insertPoint(projectId, command);
+        bumpConfigVersion(projectId, null, entity.getFieldDeviceId());
+        return toView(entity);
+    }
+
+    /**
+     * 批量创建点位（设备自动发现采纳）：全部插入完成后，对涉及的网关各递增一次配置版本，
+     * 避免 N 个点位产生 N 条配置变更通知。
+     */
+    @Transactional
+    public List<PointView> createBatch(long projectId, List<PointCommand> commands) {
+        List<PointEntity> entities = commands.stream().map(command -> insertPoint(projectId, command)).toList();
+        Set<Long> gatewayIds = entities.stream()
+                .map(PointEntity::getFieldDeviceId)
+                .filter(java.util.Objects::nonNull)
+                .map(deviceId -> fieldDeviceService.gatewayIdOf(projectId, deviceId))
+                .collect(java.util.stream.Collectors.toSet());
+        gatewayIds.forEach(gatewayId -> configVersionService.bump(projectId, gatewayId));
+        return entities.stream().map(PointService::toView).toList();
+    }
+
+    private PointEntity insertPoint(long projectId, PointCommand command) {
         long id = idGenerator.nextId();
         validatePayload(projectId, id, command, null);
         assertCodeAvailable(projectId, command.code(), null);
@@ -171,13 +205,14 @@ public class PointService {
         entity.setVersion(0);
         entity.setDeleted(false);
         pointMapper.insert(entity);
-        return toView(entity);
+        return entity;
     }
 
     /** PUT /points/{id}：value_type 不可修改（不变量 1）。 */
     @Transactional
     public PointView update(long projectId, long id, PointCommand command) {
         PointEntity entity = requireVisiblePoint(projectId, id);
+        Long previousFieldDeviceId = entity.getFieldDeviceId();
         if (command.version() == null || !command.version().equals(entity.getVersion())) {
             throw new BizException(AssetErrorCode.VERSION_CONFLICT, "点位已被他人修改，请刷新后重试");
         }
@@ -222,6 +257,7 @@ public class PointService {
         entity.setUpdatedBy(accessGuard.currentUserId());
         entity.setVersion(entity.getVersion() + 1);
         pointMapper.updateById(entity);
+        bumpConfigVersion(projectId, previousFieldDeviceId, entity.getFieldDeviceId());
         return toView(entity);
     }
 
@@ -240,13 +276,14 @@ public class PointService {
         entity.setUpdatedBy(accessGuard.currentUserId());
         entity.setVersion(entity.getVersion() + 1);
         pointMapper.updateById(entity);
+        bumpConfigVersion(projectId, entity.getFieldDeviceId(), entity.getFieldDeviceId());
         return toView(entity);
     }
 
     /** DELETE /points/{id}：只做软删除并停用（不变量 10）。 */
     @Transactional
     public void delete(long projectId, long id) {
-        requireVisiblePoint(projectId, id);
+        PointEntity entity = requireVisiblePoint(projectId, id);
         pointMapper.update(null, Wrappers.lambdaUpdate(PointEntity.class)
                 .eq(PointEntity::getId, id)
                 .eq(PointEntity::getProjectId, projectId)
@@ -254,6 +291,7 @@ public class PointService {
                 .set(PointEntity::getUpdatedAt, OffsetDateTime.now(ZoneOffset.UTC))
                 .set(PointEntity::getUpdatedBy, accessGuard.currentUserId()));
         pointMapper.deleteById(id);
+        bumpConfigVersion(projectId, entity.getFieldDeviceId(), null);
     }
 
     /** 取点位并校验其空间/设备对当前用户可见；不可见按 404 处理。 */
@@ -319,6 +357,7 @@ public class PointService {
             throw new BizException(AssetErrorCode.VALUE_TYPE_IMMUTABLE, "valueType 创建后不可修改");
         }
         PointSourceType sourceType = command.sourceType();
+        ChannelEntity channel = null;
         if (sourceType == PointSourceType.FIELD) {
             if (command.fieldDeviceId() == null) {
                 throw new BizException(AssetErrorCode.POINT_FIELD_ADDRESS_REQUIRED,
@@ -328,6 +367,10 @@ public class PointService {
                 throw new BizException(AssetErrorCode.POINT_FIELD_ADDRESS_REQUIRED,
                         "FIELD 类型的点位必须设置 address");
             }
+            // 不变量 8：通信设备必须属于同一项目；同时用于校验协议地址分支
+            channel = fieldDeviceService.channelOf(projectId, command.fieldDeviceId());
+        } else if (command.fieldDeviceId() != null) {
+            throw BizException.invalidArgument("只有 FIELD 类型的点位可以设置 fieldDeviceId");
         }
         if (sourceType == PointSourceType.VIRTUAL) {
             PointExpression.validateSyntax(command.expression());
@@ -335,8 +378,14 @@ public class PointService {
         } else if (command.expression() != null && !command.expression().isBlank()) {
             throw new BizException(AssetErrorCode.EXPRESSION_INVALID, "只有计算点（VIRTUAL）可以配置 expression");
         }
-        if (command.address() != null) {
+        ChannelProtocol protocol = channel == null ? null : channel.getProtocol();
+        if (command.address() != null && (protocol == null || protocol.supportsAddressSchema())) {
             validateJson("point.address", command.address());
+        }
+        if (protocol != null && protocol.pointAddressField() != null
+                && !command.address().containsKey(protocol.pointAddressField())) {
+            throw new BizException(AssetErrorCode.PROTOCOL_ADDRESS_MISMATCH,
+                    "点位地址与通道协议 " + protocol + " 不匹配，缺少 " + protocol.pointAddressField());
         }
         if (command.transform() != null) {
             validateJson("point.transform", command.transform());
@@ -383,6 +432,22 @@ public class PointService {
         });
         if (cyclic) {
             throw new BizException(AssetErrorCode.EXPRESSION_CYCLE, "计算点之间不允许循环引用");
+        }
+    }
+
+    /**
+     * 点位所属通信设备的网关配置版本 +1（领域不变量 9）；切换通信设备时新旧网关都递增。
+     */
+    private void bumpConfigVersion(long projectId, Long previousFieldDeviceId, Long currentFieldDeviceId) {
+        Long previousGatewayId = previousFieldDeviceId == null ? null
+                : fieldDeviceService.gatewayIdOf(projectId, previousFieldDeviceId);
+        Long currentGatewayId = currentFieldDeviceId == null ? null
+                : fieldDeviceService.gatewayIdOf(projectId, currentFieldDeviceId);
+        if (previousGatewayId != null) {
+            configVersionService.bump(projectId, previousGatewayId);
+        }
+        if (currentGatewayId != null && !currentGatewayId.equals(previousGatewayId)) {
+            configVersionService.bump(projectId, currentGatewayId);
         }
     }
 

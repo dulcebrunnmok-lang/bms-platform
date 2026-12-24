@@ -33,10 +33,21 @@ public enum AssetErrorCode implements ErrorCode {
     EXPRESSION_CYCLE("AST-023", HttpStatus.UNPROCESSABLE_ENTITY, "计算点之间不允许循环引用"),
     POINT_NOT_WRITABLE("AST-024", HttpStatus.UNPROCESSABLE_ENTITY, "点位未开启可写，禁止下发控制指令"),
     UNIT_NOT_FOUND("AST-025", HttpStatus.UNPROCESSABLE_ENTITY, "单位不存在"),
-    GATEWAY_FILTER_UNAVAILABLE("AST-026", HttpStatus.UNPROCESSABLE_ENTITY, "按网关过滤点位需采集拓扑（T14）落地后支持"),
     POINT_LOCATION_REQUIRED("AST-027", HttpStatus.UNPROCESSABLE_ENTITY, "点位必须关联空间或设备，才能按数据权限归属"),
     TEMPLATE_NOT_FOUND("AST-028", HttpStatus.NOT_FOUND, "设备模板不存在"),
-    TEMPLATE_INVALID("AST-029", HttpStatus.UNPROCESSABLE_ENTITY, "设备模板的点位清单不合法");
+    TEMPLATE_INVALID("AST-029", HttpStatus.UNPROCESSABLE_ENTITY, "设备模板的点位清单不合法"),
+    GATEWAY_NOT_FOUND("AST-026", HttpStatus.NOT_FOUND, "网关不存在"),
+    GATEWAY_CODE_EXISTS("AST-030", HttpStatus.CONFLICT, "网关编码已存在"),
+    GATEWAY_HAS_CHANNELS("AST-031", HttpStatus.UNPROCESSABLE_ENTITY, "网关下仍有通道，不能删除"),
+    CHANNEL_NOT_FOUND("AST-032", HttpStatus.NOT_FOUND, "通道不存在"),
+    CHANNEL_HAS_DEVICES("AST-033", HttpStatus.UNPROCESSABLE_ENTITY, "通道下仍有通信设备，不能删除"),
+    FIELD_DEVICE_NOT_FOUND("AST-034", HttpStatus.NOT_FOUND, "通信设备不存在"),
+    FIELD_DEVICE_HAS_POINTS("AST-035", HttpStatus.UNPROCESSABLE_ENTITY, "通信设备下仍有点位，不能删除"),
+    PROTOCOL_ADDRESS_MISMATCH("AST-036", HttpStatus.UNPROCESSABLE_ENTITY, "协议地址与通道协议不匹配"),
+    DISCOVERY_RESULT_NOT_FOUND("AST-037", HttpStatus.NOT_FOUND, "发现结果不存在"),
+    DISCOVERY_RESULT_ADOPTED("AST-038", HttpStatus.UNPROCESSABLE_ENTITY, "发现结果已被采纳"),
+    DISCOVERY_CHANNEL_MISMATCH("AST-039", HttpStatus.UNPROCESSABLE_ENTITY, "发现结果与目标通道不属于同一网关"),
+    CERTIFICATE_UNAUTHORIZED("AST-040", HttpStatus.UNAUTHORIZED, "网关客户端证书未注册或已失效");
 
     private final String code;
     private final HttpStatus status;
