@@ -42,6 +42,8 @@ dependencies {
     // 点位批量导入导出（T15）：Excel（.xlsx）模板与校验报告
     implementation(libs.poi.ooxml)
     implementation(libs.logstash.logback.encoder)
+    // 控制指令下发与回执（M06，mqtt-protocol.md 7）
+    implementation(libs.paho.mqttv5)
 
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.archunit.junit5)

@@ -41,6 +41,22 @@ bms:
       consumer-enabled: ${BMS_PUSH_CONSUMER_ENABLED:true}
       # 无订阅且空闲超过该时长的消费者组会被删除
       group-idle-timeout: 10m
+  control:
+    # 二次确认令牌 60 秒有效、一次性使用；点位锁 60 秒兜底过期（control-safety.md 4.1、5）
+    confirm-token-ttl: 60s
+    point-lock-ttl: 60s
+    # 指令过期时间：下发时间 + 30 秒（control-safety.md 5）
+    command-expire: 30s
+    timeout-scan-interval-ms: 5000
+    mqtt:
+      enabled: ${BMS_CONTROL_MQTT_ENABLED:true}
+      broker-url: ${BMS_MQTT_BROKER_URL:tcp://localhost:1883}
+      client-id: ${BMS_CONTROL_MQTT_CLIENT_ID:svc-control}
+      username: ${BMS_MQTT_USERNAME:}
+      password: ${BMS_MQTT_PASSWORD:}
+      # M06 回执共享订阅组（mqtt-protocol.md 第 2 节）
+      group: control
+      qos: 1
   tenant:
     # 不参与多租户过滤的表（Flyway 历史表）；业务表一律带 project_id，不要在此添加。
     # IAM 表例外：登录/刷新阶段没有 X-Project-Id，且 /me 需要跨项目查询，

@@ -1,5 +1,6 @@
 package com.bms.platform.iam.app;
 
+import com.bms.platform.iam.api.AuditTrail;
 import com.bms.platform.iam.infra.entity.AuditLogEntity;
 import com.bms.platform.iam.infra.mapper.AuditLogMapper;
 import com.bms.platform.iam.infra.security.CurrentActor;
@@ -26,7 +27,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * <p>使用 REQUIRES_NEW：业务事务回滚时，审计记录（例如登录失败）仍然保留。
  */
 @Service
-public class AuditRecorder {
+public class AuditRecorder implements AuditTrail {
 
     private static final Logger log = LoggerFactory.getLogger(AuditRecorder.class);
 
@@ -42,6 +43,7 @@ public class AuditRecorder {
         this.objectMapper = objectMapper;
     }
 
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(String action, String target, Map<String, Object> detail) {
         AuditLogEntity entity = new AuditLogEntity();
