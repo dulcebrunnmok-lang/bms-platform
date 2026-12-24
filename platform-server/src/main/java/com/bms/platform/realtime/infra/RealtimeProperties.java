@@ -1,5 +1,7 @@
 package com.bms.platform.realtime.infra;
 
+import java.time.Duration;
+import java.util.UUID;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -13,6 +15,9 @@ public class RealtimeProperties {
     /** 时序库（TDengine taosAdapter REST 协议，只读）。 */
     private final Timeseries timeseries = new Timeseries();
 
+    /** 实时推送（WebSocket + Redis Stream，api-design.md 5 与修订 C1）。 */
+    private final Push push = new Push();
+
     /** MGET 批量大小（domain-model 第 11 节：每批不超过 2000 个键）。 */
     private int snapshotBatchSize = 2000;
 
@@ -21,6 +26,10 @@ public class RealtimeProperties {
 
     public Timeseries getTimeseries() {
         return timeseries;
+    }
+
+    public Push getPush() {
+        return push;
     }
 
     public int getSnapshotBatchSize() {
@@ -37,6 +46,53 @@ public class RealtimeProperties {
 
     public void setExportDir(String exportDir) {
         this.exportDir = exportDir;
+    }
+
+    /** 实时推送（WebSocket + Redis Stream，api-design.md 5 与修订 C1）。 */
+    public static class Push {
+
+        /**
+         * 节点标识：消费者组名为 {@code push-{nodeId}}。默认随机，保证多实例各自独立消费；
+         * 部署时可显式配置（如 {@code push-node-1}），便于运维识别。
+         */
+        private String nodeId = "node-" + UUID.randomUUID().toString().substring(0, 8);
+
+        /** 是否消费变化事件；关闭后只推送订阅时的快照（单机调试使用）。 */
+        private boolean consumerEnabled = true;
+
+        /** 无订阅且空闲超过该时长的消费者组会被删除（修订 C1：默认 10 分钟）。 */
+        private Duration groupIdleTimeout = Duration.ofMinutes(10);
+
+        /** 本节点的消费者组名。 */
+        public String groupName() {
+            return "push-" + nodeId;
+        }
+
+        public String getNodeId() {
+            return nodeId;
+        }
+
+        public void setNodeId(String nodeId) {
+            this.nodeId = nodeId == null || nodeId.isBlank()
+                    ? "node-" + UUID.randomUUID().toString().substring(0, 8)
+                    : nodeId;
+        }
+
+        public boolean isConsumerEnabled() {
+            return consumerEnabled;
+        }
+
+        public void setConsumerEnabled(boolean consumerEnabled) {
+            this.consumerEnabled = consumerEnabled;
+        }
+
+        public Duration getGroupIdleTimeout() {
+            return groupIdleTimeout;
+        }
+
+        public void setGroupIdleTimeout(Duration groupIdleTimeout) {
+            this.groupIdleTimeout = groupIdleTimeout;
+        }
     }
 
     /** 时序库连接。 */

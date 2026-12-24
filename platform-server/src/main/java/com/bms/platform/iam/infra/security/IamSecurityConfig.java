@@ -95,6 +95,8 @@ public class IamSecurityConfig {
                         .requestMatchers("/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
                         // 网关配置接口走双向 TLS：身份由客户端证书确定，由 asset 模块按证书指纹校验（gateway.yaml）
                         .requestMatchers("/gw-api/**").permitAll()
+                        // WebSocket 握手放行：身份由 STOMP CONNECT 帧的 Authorization 头校验（api-design.md 5.1）
+                        .requestMatchers("/ws").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(handling -> handling

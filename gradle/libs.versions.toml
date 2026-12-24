@@ -21,6 +21,7 @@ spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 spring-boot-starter-security = { module = "org.springframework.boot:spring-boot-starter-security" }
 spring-boot-starter-data-redis = { module = "org.springframework.boot:spring-boot-starter-data-redis" }
+spring-boot-starter-websocket = { module = "org.springframework.boot:spring-boot-starter-websocket" }
 spring-jdbc = { module = "org.springframework:spring-jdbc" }
 hikari = { module = "com.zaxxer:HikariCP" }
 micrometer-registry-prometheus = { module = "io.micrometer:micrometer-registry-prometheus" }

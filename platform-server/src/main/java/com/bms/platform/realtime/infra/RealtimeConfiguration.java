@@ -1,7 +1,15 @@
 package com.bms.platform.realtime.infra;
 
+import com.bms.platform.iam.api.DataScopeService;
 import com.bms.platform.realtime.app.CsvExportStorage;
 import com.bms.platform.realtime.app.RealtimeSnapshotReader;
+import com.bms.platform.realtime.app.ws.RealtimeEventConsumer;
+import com.bms.platform.realtime.app.ws.RealtimePushBuffer;
+import com.bms.platform.realtime.app.ws.RealtimePushChannel;
+import com.bms.platform.realtime.app.ws.RealtimeSubscriptionRegistry;
+import com.bms.platform.realtime.infra.ws.RedisRealtimeEventConsumer;
+import com.bms.platform.realtime.infra.ws.StompConnectAuthInterceptor;
+import com.bms.platform.realtime.infra.ws.StompRealtimePushChannel;
 import com.bms.platform.timeseries.api.TimeSeriesRepository;
 import com.bms.platform.timeseries.api.TimeSeriesRepositoryFactory;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,6 +20,9 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 /**
  * M05 的装配：TDengine 只读连接、Redis 快照读取、CSV 导出目录。
@@ -22,6 +33,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(RealtimeProperties.class)
+@EnableScheduling
 public class RealtimeConfiguration {
 
     @Bean(destroyMethod = "close")
@@ -44,6 +56,23 @@ public class RealtimeConfiguration {
     @Bean
     public CsvExportStorage csvExportStorage(RealtimeProperties properties) {
         return new LocalCsvExportStorage(properties.getExportDir());
+    }
+
+    @Bean
+    public RealtimePushChannel realtimePushChannel(SimpMessagingTemplate messagingTemplate) {
+        return new StompRealtimePushChannel(messagingTemplate);
+    }
+
+    @Bean
+    public StompConnectAuthInterceptor stompConnectAuthInterceptor(JwtDecoder jwtDecoder,
+            DataScopeService dataScopeService, RealtimeSubscriptionRegistry registry) {
+        return new StompConnectAuthInterceptor(jwtDecoder, dataScopeService, registry);
+    }
+
+    @Bean
+    public RealtimeEventConsumer realtimeEventConsumer(StringRedisTemplate redis,
+            RealtimeSubscriptionRegistry registry, RealtimePushBuffer pushBuffer, RealtimeProperties properties) {
+        return new RedisRealtimeEventConsumer(redis, registry, pushBuffer, properties.getPush());
     }
 
     /** 包装 TDengine 连接池，避免它以 DataSource 类型参与主数据源的自动装配。 */

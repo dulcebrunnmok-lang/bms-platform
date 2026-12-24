@@ -52,8 +52,16 @@ public class RealtimeAccessGuard {
      * （realtime.yaml：无权访问的点位不返回）。
      */
     public List<PointRef> accessiblePoints(long projectId, List<Long> pointIds) {
+        return accessiblePoints(projectId, currentUserId(), pointIds);
+    }
+
+    /**
+     * 指定用户可见的点位。WebSocket 的 CONNECT 阶段已确定用户与项目，
+     * 后续消息线程没有 SecurityContext，因此需要显式传入用户。
+     */
+    public List<PointRef> accessiblePoints(long projectId, long userId, List<Long> pointIds) {
         List<PointRef> points = pointLookup.findByIds(projectId, pointIds);
-        if (points.isEmpty() || dataScopeService.canAccessWholeProject(currentUserId(), projectId)) {
+        if (points.isEmpty() || dataScopeService.canAccessWholeProject(userId, projectId)) {
             return points;
         }
         Set<Long> visibleSpaceIds = new HashSet<>(spaceVisibilityLookup.visibleSpaceIds(projectId));

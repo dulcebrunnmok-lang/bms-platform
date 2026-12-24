@@ -118,6 +118,9 @@ class RealtimeQueryIntegrationTest {
     @MockBean
     private RealtimeSnapshotReader snapshotReader;
 
+    @MockBean
+    private org.springframework.security.oauth2.jwt.JwtDecoder jwtDecoder;
+
     @BeforeEach
     void setUp() {
         insertPoint(ANALOG_POINT_ID, PROJECT_ID, VISIBLE_SPACE_ID, "ANALOG", "degC");
