@@ -97,6 +97,12 @@ const router = createRouter({
           meta: { title: '报表', permission: 'rpt:report:read' },
         },
         {
+          path: 'ops',
+          name: 'ops',
+          component: () => import('@/modules/ops/views/OpsView.vue'),
+          meta: { title: '系统运维', permission: 'ops:gateway:read' },
+        },
+        {
           path: 'forbidden',
           name: 'forbidden',
           component: () => import('@/modules/system/views/ForbiddenView.vue'),

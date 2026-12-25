@@ -7,6 +7,16 @@ export type Equipment = AssetsComponents['schemas']['Equipment']
 
 export type Point = AssetsComponents['schemas']['Point']
 
+export interface DiscoveryResult {
+  id: string
+  reqId: string
+  deviceInstance: number
+  deviceName?: string
+  objects?: Record<string, unknown>[]
+  adopted: boolean
+  discoveredAt?: string
+}
+
 export type Gateway = AssetsComponents['schemas']['Gateway']
 
 export type Channel = AssetsComponents['schemas']['Channel']
@@ -92,5 +102,25 @@ export const assetApi = {
 
   listFieldDevices(channelId?: string): Promise<FieldDevice[]> {
     return apiRequest<FieldDevice[]>('/api/v1/field-devices', { query: { channelId } })
+  },
+
+  /** 设备自动发现结果（暂存区）。 */
+  listDiscoveryResults(gatewayId?: string): Promise<DiscoveryResult[]> {
+    return apiRequest<DiscoveryResult[]>('/api/v1/discovery-results', { query: { gatewayId } })
+  },
+
+  /** 人工采纳发现结果：生成通信设备与点位。 */
+  adoptDiscoveryResults(
+    resultIds: string[],
+    channelId: string,
+  ): Promise<{ fieldDeviceIds: string[]; pointIds: string[] }> {
+    return apiRequest<{ fieldDeviceIds: string[]; pointIds: string[] }>(
+      '/api/v1/discovery-results:adopt',
+      {
+        method: 'POST',
+        body: { resultIds, channelId },
+        headers: { 'Idempotency-Key': `adopt-${Date.now().toString(36)}` },
+      },
+    )
   },
 }
