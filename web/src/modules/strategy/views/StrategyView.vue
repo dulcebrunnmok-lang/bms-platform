@@ -1,299 +1,348 @@
 <template>
-  <section class="strategy-page">
+  <section class="page">
     <header class="page-head">
-      <h2 class="page-title">策略联动</h2>
-      <div class="tabs">
-        <button
-          v-for="item in TABS"
-          :key="item.value"
-          type="button"
-          class="tab"
-          :class="{ active: tab === item.value }"
-          @click="tab = item.value"
-        >
-          {{ item.label }}
-        </button>
+      <div>
+        <h2 class="page-title">策略联动</h2>
+        <p class="page-subtitle">周计划与例外日自动下发控制指令，场景可一次执行多组动作</p>
       </div>
-      <span class="spacer" />
-      <button type="button" class="tool-button" :disabled="loading" @click="reload()">刷新</button>
+      <div class="toolbar">
+        <el-button :disabled="loading" @click="reload()">刷新</el-button>
+      </div>
     </header>
 
-    <p v-if="errorMessage != null" class="page-error" role="alert">{{ errorMessage }}</p>
-    <p v-if="notice != null" class="page-notice" role="status">{{ notice }}</p>
+    <el-alert
+      v-if="errorMessage != null"
+      :title="errorMessage"
+      type="error"
+      :closable="false"
+      show-icon
+    />
+    <el-alert v-if="notice != null" :title="notice" type="success" :closable="false" show-icon />
 
-    <template v-if="tab === 'schedules'">
-      <div class="toolbar">
-        <button
-          v-if="canWriteSchedule"
-          type="button"
-          class="primary"
-          @click="creatingSchedule = !creatingSchedule"
-        >
-          {{ creatingSchedule ? '收起' : '新建日程' }}
-        </button>
-        <span class="hint">周计划 + 例外日；节假日日历中的日期不执行。</span>
-      </div>
+    <ul class="stat-grid">
+      <li class="stat-card">
+        <div class="stat-label">日程</div>
+        <div class="stat-value">{{ schedules.length }}<span class="stat-unit">条</span></div>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">场景</div>
+        <div class="stat-value">{{ scenes.length }}<span class="stat-unit">个</span></div>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">节假日日历</div>
+        <div class="stat-value">{{ calendars.length }}<span class="stat-unit">个</span></div>
+      </li>
+    </ul>
 
-      <form v-if="creatingSchedule" class="create-panel" @submit.prevent="createSchedule">
-        <div class="form-row">
-          <label class="field">
-            <span>名称</span>
-            <input v-model.trim="scheduleForm.name" type="text" required maxlength="128" />
-          </label>
-          <label class="field">
-            <span>节假日日历</span>
-            <select v-model="scheduleForm.calendarId">
-              <option value="">不启用</option>
-              <option v-for="calendar in calendars" :key="calendar.id" :value="calendar.id">
-                {{ calendar.name }}
-              </option>
-            </select>
-          </label>
-          <label class="check"><input v-model="scheduleForm.enabled" type="checkbox" />启用</label>
-        </div>
-
-        <div class="sub-title">时段</div>
-        <div v-for="(slot, index) in scheduleForm.slots" :key="`slot-${index}`" class="slot-row">
-          <div class="weekdays">
-            <label v-for="day in ALL_WEEKDAYS" :key="day" class="check">
-              <input v-model="slot.days" type="checkbox" :value="day" />
-              {{ WEEKDAY_LABELS[day - 1] }}
-            </label>
+    <section class="panel tabs-panel">
+      <el-tabs v-model="tab">
+        <el-tab-pane label="日程" name="schedules">
+          <div class="toolbar tab-toolbar">
+            <el-button
+              v-if="canWriteSchedule"
+              type="primary"
+              @click="creatingSchedule = !creatingSchedule"
+            >
+              {{ creatingSchedule ? '收起' : '新建日程' }}
+            </el-button>
+            <span class="hint">周计划 + 例外日；节假日日历中的日期不执行。</span>
           </div>
-          <label class="field">
-            <span>时间</span>
-            <input v-model="slot.time" type="time" required />
-          </label>
-          <ActionRowsEditor v-model="slot.actions" :points="points" />
-          <button type="button" class="danger" @click="scheduleForm.slots.splice(index, 1)">
-            删除时段
-          </button>
-        </div>
-        <button type="button" class="tool-button" @click="addSlot">添加时段</button>
 
-        <div class="sub-title">例外日</div>
-        <div v-for="(exception, index) in scheduleForm.exceptions" :key="`ex-${index}`" class="form-row">
-          <label class="field">
-            <span>日期</span>
-            <input v-model="exception.date" type="date" required />
-          </label>
-          <label class="check"><input v-model="exception.skip" type="checkbox" />跳过当天</label>
-          <button type="button" class="danger" @click="scheduleForm.exceptions.splice(index, 1)">
-            删除
-          </button>
-        </div>
-        <button type="button" class="tool-button" @click="addException">添加例外日</button>
+          <section v-if="creatingSchedule" class="panel create-panel">
+            <el-form label-width="88px">
+              <el-form-item label="名称" required>
+                <el-input
+                  v-model.trim="scheduleForm.name"
+                  maxlength="128"
+                  placeholder="如 工作日启停"
+                />
+              </el-form-item>
+              <el-form-item label="节假日日历">
+                <el-select
+                  v-model="scheduleForm.calendarId"
+                  placeholder="不启用"
+                  style="width: 240px"
+                >
+                  <el-option label="不启用" value="" />
+                  <el-option
+                    v-for="calendar in calendars"
+                    :key="calendar.id"
+                    :label="calendar.name"
+                    :value="calendar.id"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="启用">
+                <el-checkbox v-model="scheduleForm.enabled">启用该日程</el-checkbox>
+              </el-form-item>
+              <el-form-item label="时段">
+                <div class="stack">
+                  <div
+                    v-for="(slot, index) in scheduleForm.slots"
+                    :key="`slot-${index}`"
+                    class="slot-row"
+                  >
+                    <div class="weekdays">
+                      <el-checkbox
+                        v-for="day in ALL_WEEKDAYS"
+                        :key="day"
+                        v-model="slot.days"
+                        :value="day"
+                      >
+                        {{ WEEKDAY_LABELS[day - 1] }}
+                      </el-checkbox>
+                    </div>
+                    <div class="inline-row">
+                      <span class="field-label">时间</span>
+                      <el-input v-model="slot.time" type="time" style="width: 130px" />
+                      <el-button link type="danger" @click="scheduleForm.slots.splice(index, 1)">
+                        删除时段
+                      </el-button>
+                    </div>
+                    <ActionRowsEditor v-model="slot.actions" :points="points" />
+                  </div>
+                  <el-button @click="addSlot">添加时段</el-button>
+                </div>
+              </el-form-item>
+              <el-form-item label="例外日">
+                <div class="stack">
+                  <div
+                    v-for="(exception, index) in scheduleForm.exceptions"
+                    :key="`ex-${index}`"
+                    class="inline-row"
+                  >
+                    <span class="field-label">日期</span>
+                    <el-input v-model="exception.date" type="date" style="width: 160px" />
+                    <el-checkbox v-model="exception.skip">跳过当天</el-checkbox>
+                    <el-button
+                      link
+                      type="danger"
+                      @click="scheduleForm.exceptions.splice(index, 1)"
+                    >
+                      删除
+                    </el-button>
+                  </div>
+                  <el-button @click="addException">添加例外日</el-button>
+                </div>
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :loading="saving" @click="createSchedule">
+                  保存日程
+                </el-button>
+                <el-button @click="creatingSchedule = false">取消</el-button>
+              </el-form-item>
+            </el-form>
+          </section>
 
-        <div class="form-actions">
-          <button type="submit" class="primary" :disabled="saving">保存日程</button>
-        </div>
-      </form>
+          <el-table
+            v-loading="loading"
+            :data="schedules"
+            size="small"
+            border
+            empty-text="暂无日程"
+          >
+            <el-table-column prop="name" label="名称" min-width="160" />
+            <el-table-column label="时段" min-width="220">
+              <template #default="{ row }">{{ scheduleSlotsText(row) }}</template>
+            </el-table-column>
+            <el-table-column label="节假日日历" width="160">
+              <template #default="{ row }">{{ calendarName(row.calendarId) }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.enabled ? 'success' : 'info'">
+                  {{ row.enabled ? '启用' : '停用' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="140" fixed="right">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="previewSchedule(row.id)">预览</el-button>
+                <el-button v-if="canWriteSchedule" link type="danger" @click="removeSchedule(row.id)">
+                  删除
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
 
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>名称</th>
-            <th>时段</th>
-            <th>节假日日历</th>
-            <th>状态</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="schedule in schedules" :key="schedule.id">
-            <td>{{ schedule.name }}</td>
-            <td>{{ scheduleSlotsText(schedule) }}</td>
-            <td>{{ calendarName(schedule.calendarId) }}</td>
-            <td>{{ schedule.enabled ? '启用' : '停用' }}</td>
-            <td class="actions">
-              <button type="button" class="link-button" @click="previewSchedule(schedule.id)">
-                预览
-              </button>
-              <button
-                v-if="canWriteSchedule"
-                type="button"
-                class="link-button danger-text"
-                @click="removeSchedule(schedule.id)"
-              >
-                删除
-              </button>
-            </td>
-          </tr>
-          <tr v-if="schedules.length === 0">
-            <td colspan="5" class="empty">暂无日程</td>
-          </tr>
-        </tbody>
-      </table>
+          <section v-if="previewOccurrences.length > 0" class="panel preview-panel">
+            <header class="panel-head">
+              <h3 class="panel-title">未来 7 天执行计划</h3>
+            </header>
+            <ul class="occurrence-list">
+              <li v-for="(item, index) in previewOccurrences" :key="`occ-${index}`">
+                <span class="occurrence-time">{{ formatTime(item.at) }}</span>
+                <el-tag v-if="item.skipped" size="small" type="info">跳过</el-tag>
+                <el-tag v-else size="small">{{ actionSummary(item.actions) }}</el-tag>
+              </li>
+            </ul>
+          </section>
+        </el-tab-pane>
 
-      <section v-if="previewOccurrences.length > 0" class="panel">
-        <h3 class="panel-title">未来 7 天执行计划</h3>
-        <ul class="occurrence-list">
-          <li v-for="(item, index) in previewOccurrences" :key="`occ-${index}`">
-            <span class="occurrence-time">{{ formatTime(item.at) }}</span>
-            <span v-if="item.skipped" class="tag muted">跳过</span>
-            <span v-else class="tag">{{ actionSummary(item.actions) }}</span>
-          </li>
-        </ul>
-      </section>
-    </template>
+        <el-tab-pane label="场景" name="scenes">
+          <div class="toolbar tab-toolbar">
+            <el-button v-if="canWriteScene" type="primary" @click="creatingScene = !creatingScene">
+              {{ creatingScene ? '收起' : '新建场景' }}
+            </el-button>
+            <span class="hint">动作按顺序执行；每个动作以创建人身份通过 M06 控制服务校验。</span>
+          </div>
 
-    <template v-else-if="tab === 'scenes'">
-      <div class="toolbar">
-        <button v-if="canWriteScene" type="button" class="primary" @click="creatingScene = !creatingScene">
-          {{ creatingScene ? '收起' : '新建场景' }}
-        </button>
-        <span class="hint">动作按顺序执行；每个动作以创建人身份通过 M06 控制服务校验。</span>
-      </div>
+          <section v-if="creatingScene" class="panel create-panel">
+            <el-form label-width="88px">
+              <el-form-item label="名称" required>
+                <el-input v-model.trim="sceneForm.name" maxlength="128" placeholder="如 下班全关" />
+              </el-form-item>
+              <el-form-item label="间隔（秒）">
+                <el-input-number v-model="sceneForm.intervalS" :min="0" :max="60" />
+              </el-form-item>
+              <el-form-item label="失败策略">
+                <el-select v-model="sceneForm.failureStrategy" style="width: 200px">
+                  <el-option label="停止后续动作" value="STOP" />
+                  <el-option label="继续执行" value="CONTINUE" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="动作">
+                <ActionRowsEditor v-model="sceneForm.actions" :points="points" />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :loading="saving" @click="createScene">保存场景</el-button>
+                <el-button @click="creatingScene = false">取消</el-button>
+              </el-form-item>
+            </el-form>
+          </section>
 
-      <form v-if="creatingScene" class="create-panel" @submit.prevent="createScene">
-        <div class="form-row">
-          <label class="field">
-            <span>名称</span>
-            <input v-model.trim="sceneForm.name" type="text" required maxlength="128" />
-          </label>
-          <label class="field">
-            <span>间隔（秒）</span>
-            <input v-model.number="sceneForm.intervalS" type="number" min="0" max="60" />
-          </label>
-          <label class="field">
-            <span>失败策略</span>
-            <select v-model="sceneForm.failureStrategy">
-              <option value="STOP">停止后续动作</option>
-              <option value="CONTINUE">继续执行</option>
-            </select>
-          </label>
-        </div>
-        <ActionRowsEditor v-model="sceneForm.actions" :points="points" />
-        <div class="form-actions">
-          <button type="submit" class="primary" :disabled="saving">保存场景</button>
-        </div>
-      </form>
+          <el-table
+            v-loading="loading"
+            :data="scenes"
+            size="small"
+            border
+            empty-text="暂无场景"
+          >
+            <el-table-column prop="name" label="名称" min-width="160" />
+            <el-table-column label="动作" min-width="120">
+              <template #default="{ row }">{{ actionSummary(row.actions) }}</template>
+            </el-table-column>
+            <el-table-column label="间隔" width="90">
+              <template #default="{ row }">{{ row.intervalS ?? 2 }} 秒</template>
+            </el-table-column>
+            <el-table-column label="失败策略" width="100">
+              <template #default="{ row }">
+                {{ row.failureStrategy === 'CONTINUE' ? '继续' : '停止' }}
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="140" fixed="right">
+              <template #default="{ row }">
+                <el-button
+                  v-if="canExecuteScene"
+                  link
+                  type="primary"
+                  :disabled="executing"
+                  @click="executeScene(row.id)"
+                >
+                  执行
+                </el-button>
+                <el-button v-if="canWriteScene" link type="danger" @click="removeScene(row.id)">
+                  删除
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
 
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>名称</th>
-            <th>动作</th>
-            <th>间隔</th>
-            <th>失败策略</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="scene in scenes" :key="scene.id">
-            <td>{{ scene.name }}</td>
-            <td>{{ actionSummary(scene.actions) }}</td>
-            <td>{{ scene.intervalS ?? 2 }} 秒</td>
-            <td>{{ scene.failureStrategy === 'CONTINUE' ? '继续' : '停止' }}</td>
-            <td class="actions">
-              <button
-                v-if="canExecuteScene"
-                type="button"
-                class="link-button"
-                :disabled="executing"
-                @click="executeScene(scene.id)"
-              >
-                执行
-              </button>
-              <button
-                v-if="canWriteScene"
-                type="button"
-                class="link-button danger-text"
-                @click="removeScene(scene.id)"
-              >
-                删除
-              </button>
-            </td>
-          </tr>
-          <tr v-if="scenes.length === 0">
-            <td colspan="5" class="empty">暂无场景</td>
-          </tr>
-        </tbody>
-      </table>
+          <section class="panel preview-panel">
+            <header class="panel-head">
+              <h3 class="panel-title">最近执行记录</h3>
+            </header>
+            <el-table :data="executions" size="small" border empty-text="暂无执行记录">
+              <el-table-column label="开始时间" width="180">
+                <template #default="{ row }">{{ formatTime(row.startedAt) }}</template>
+              </el-table-column>
+              <el-table-column label="触发" width="90">
+                <template #default="{ row }">{{ triggerLabel(row.triggerType) }}</template>
+              </el-table-column>
+              <el-table-column label="状态" width="110">
+                <template #default="{ row }">
+                  <el-tag
+                    size="small"
+                    :type="
+                      row.status === 'SUCCEEDED'
+                        ? 'success'
+                        : row.status === 'FAILED'
+                          ? 'danger'
+                          : 'warning'
+                    "
+                  >
+                    {{ executionStatusLabel(row.status) }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="成功 / 失败" width="120">
+                <template #default="{ row }">{{ row.succeeded }} / {{ row.failed }}</template>
+              </el-table-column>
+              <el-table-column prop="message" label="说明" min-width="220" show-overflow-tooltip />
+            </el-table>
+          </section>
+        </el-tab-pane>
 
-      <section class="panel">
-        <h3 class="panel-title">最近执行记录</h3>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>开始时间</th>
-              <th>触发</th>
-              <th>状态</th>
-              <th>成功 / 失败</th>
-              <th>说明</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="execution in executions" :key="execution.id">
-              <td>{{ formatTime(execution.startedAt) }}</td>
-              <td>{{ triggerLabel(execution.triggerType) }}</td>
-              <td>
-                <span class="tag" :class="{ muted: execution.status !== 'SUCCEEDED' }">
-                  {{ executionStatusLabel(execution.status) }}
-                </span>
-              </td>
-              <td>{{ execution.succeeded }} / {{ execution.failed }}</td>
-              <td class="message">{{ execution.message ?? '—' }}</td>
-            </tr>
-            <tr v-if="executions.length === 0">
-              <td colspan="5" class="empty">暂无执行记录</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-    </template>
+        <el-tab-pane label="节假日日历" name="calendars">
+          <div class="toolbar tab-toolbar">
+            <el-button
+              v-if="canWriteCalendar"
+              type="primary"
+              @click="creatingCalendar = !creatingCalendar"
+            >
+              {{ creatingCalendar ? '收起' : '新建日历' }}
+            </el-button>
+            <span class="hint">每行一个节假日，格式：2026-01-01 元旦</span>
+          </div>
 
-    <template v-else>
-      <div class="toolbar">
-        <button v-if="canWriteCalendar" type="button" class="primary" @click="creatingCalendar = !creatingCalendar">
-          {{ creatingCalendar ? '收起' : '新建日历' }}
-        </button>
-        <span class="hint">每行一个节假日，格式：2026-01-01 元旦</span>
-      </div>
+          <section v-if="creatingCalendar" class="panel create-panel">
+            <el-form label-width="88px">
+              <el-form-item label="名称" required>
+                <el-input
+                  v-model.trim="calendarForm.name"
+                  maxlength="128"
+                  placeholder="如 2026 法定节假日"
+                />
+              </el-form-item>
+              <el-form-item label="节假日">
+                <el-input
+                  v-model="calendarForm.holidays"
+                  type="textarea"
+                  :rows="5"
+                  placeholder="2026-01-01 元旦"
+                />
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :loading="saving" @click="createCalendar">
+                  保存日历
+                </el-button>
+                <el-button @click="creatingCalendar = false">取消</el-button>
+              </el-form-item>
+            </el-form>
+          </section>
 
-      <form v-if="creatingCalendar" class="create-panel" @submit.prevent="createCalendar">
-        <label class="field">
-          <span>名称</span>
-          <input v-model.trim="calendarForm.name" type="text" required maxlength="128" />
-        </label>
-        <label class="field field-block">
-          <span>节假日</span>
-          <textarea v-model="calendarForm.holidays" rows="5" placeholder="2026-01-01 元旦" />
-        </label>
-        <div class="form-actions">
-          <button type="submit" class="primary" :disabled="saving">保存日历</button>
-        </div>
-      </form>
-
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>名称</th>
-            <th>节假日数量</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="calendar in calendars" :key="calendar.id">
-            <td>{{ calendar.name }}</td>
-            <td>{{ calendar.holidays.length }}</td>
-            <td class="actions">
-              <button
-                v-if="canWriteCalendar"
-                type="button"
-                class="link-button danger-text"
-                @click="removeCalendar(calendar.id)"
-              >
-                删除
-              </button>
-            </td>
-          </tr>
-          <tr v-if="calendars.length === 0">
-            <td colspan="3" class="empty">暂无日历</td>
-          </tr>
-        </tbody>
-      </table>
-    </template>
+          <el-table
+            v-loading="loading"
+            :data="calendars"
+            size="small"
+            border
+            empty-text="暂无日历"
+          >
+            <el-table-column prop="name" label="名称" min-width="200" />
+            <el-table-column label="节假日数量" width="120">
+              <template #default="{ row }">{{ row.holidays.length }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="100" fixed="right">
+              <template #default="{ row }">
+                <el-button v-if="canWriteCalendar" link type="danger" @click="removeCalendar(row.id)">
+                  删除
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+      </el-tabs>
+    </section>
   </section>
 </template>
 
@@ -327,8 +376,6 @@ import {
   type ActionDraft,
 } from '../actions'
 
-type Tab = 'schedules' | 'scenes' | 'calendars'
-
 interface SlotDraft {
   days: number[]
   time: string
@@ -340,15 +387,9 @@ interface ExceptionDraft {
   skip: boolean
 }
 
-const TABS: { value: Tab; label: string }[] = [
-  { value: 'schedules', label: '日程' },
-  { value: 'scenes', label: '场景' },
-  { value: 'calendars', label: '节假日日历' },
-]
-
 const auth = useAuthStore()
 
-const tab = ref<Tab>('schedules')
+const tab = ref('schedules')
 
 const schedules = ref<Schedule[]>([])
 
@@ -670,238 +711,67 @@ function toMessage(error: unknown): string {
 </script>
 
 <style scoped>
-.strategy-page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.tabs-panel {
+  padding: 4px 16px 16px;
 }
 
-.page-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.page-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.tabs {
-  display: inline-flex;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.tab {
-  height: 26px;
-  padding: 0 12px;
-  border: none;
-  background: var(--bms-bg);
-  color: var(--bms-text-secondary);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.tab.active {
-  background: #2563eb;
-  color: #ffffff;
-}
-
-.spacer {
-  flex: 1;
-}
-
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.tool-button,
-.primary {
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.primary {
-  border-color: #2563eb;
-  background: #2563eb;
-  color: #ffffff;
-}
-
-.primary:disabled,
-.tool-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.tab-toolbar {
+  margin-bottom: 12px;
 }
 
 .create-panel {
+  margin-bottom: 12px;
+  padding: 16px 16px 0;
+  background: var(--bms-bg-muted);
+}
+
+.stack {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
-}
-
-.form-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.field {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.field-block {
-  align-items: flex-start;
-}
-
-.field input,
-.field select,
-.field textarea {
-  min-width: 140px;
-  padding: 4px 6px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 12px;
-}
-
-.field textarea {
-  width: 320px;
-  resize: vertical;
-}
-
-.check {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.sub-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--bms-text);
+  width: 100%;
 }
 
 .slot-row {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border: 1px dashed var(--bms-border);
-  border-radius: 4px;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--bms-border-strong);
+  border-radius: var(--bms-radius-sm);
+  background: var(--bms-bg);
 }
 
 .weekdays {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
-.form-actions {
+.inline-row {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
+.field-label {
   font-size: 12px;
-}
-
-.data-table th,
-.data-table td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--bms-border);
-  text-align: left;
-}
-
-.data-table th {
   color: var(--bms-text-secondary);
-  font-weight: 500;
 }
 
-.data-table td.actions {
-  display: flex;
-  gap: 8px;
-}
-
-.data-table td.message {
-  max-width: 260px;
+.preview-panel {
+  margin-top: 12px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.link-button {
-  padding: 0;
-  border: none;
-  background: none;
-  color: #2563eb;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.danger-text {
-  color: #b91c1c;
-}
-
-.danger {
-  align-self: flex-start;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid #fecaca;
-  border-radius: 4px;
-  background: #fef2f2;
-  color: #b91c1c;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
-}
-
-.panel-title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .occurrence-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   margin: 0;
-  padding: 0;
+  padding: 12px 16px;
   list-style: none;
   font-size: 12px;
 }
@@ -916,49 +786,5 @@ function toMessage(error: unknown): string {
   min-width: 170px;
   color: var(--bms-text-secondary);
   font-variant-numeric: tabular-nums;
-}
-
-.tag {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-size: 11px;
-}
-
-.tag.muted {
-  background: #f1f5f9;
-  color: var(--bms-text-secondary);
-}
-
-.empty {
-  color: var(--bms-text-secondary);
-  text-align: center;
-}
-
-.hint {
-  margin: 0;
-  color: var(--bms-text-secondary);
-  font-size: 11px;
-}
-
-.page-error,
-.page-notice {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-size: 13px;
-}
-
-.page-error {
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.page-notice {
-  border: 1px solid #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
 }
 </style>

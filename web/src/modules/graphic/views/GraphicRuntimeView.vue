@@ -1,37 +1,75 @@
 <template>
-  <section class="graphic-runtime">
+  <section class="page">
     <header class="page-head">
-      <RouterLink class="back" :to="{ name: 'graphics' }">← 返回</RouterLink>
-      <h2 class="page-title">{{ graphic?.name ?? '组态运行态' }}</h2>
-      <span v-if="publishedVersion > 0" class="version">v{{ publishedVersion }}</span>
-      <label v-if="isTemplate && equipments.length > 0" class="equip-picker">
-        <span>设备</span>
-        <select :value="selectedEquipId ?? ''" @change="onEquipChange">
-          <option v-for="equipment in equipments" :key="equipment.id" :value="equipment.id">
-            {{ equipment.name }}（{{ equipment.code }}）
-          </option>
-        </select>
-      </label>
-      <span class="hint">绑定 {{ pointCount }} 个点位 · {{ fps }} FPS</span>
-      <ConnectionStatus />
+      <div class="head-main">
+        <RouterLink class="back" :to="{ name: 'graphics' }">← 返回</RouterLink>
+        <div class="head-text">
+          <h2 class="page-title">{{ graphic?.name ?? '组态运行态' }}</h2>
+          <p class="page-subtitle">
+            实时值已绑定 {{ pointCount }} 个点位 · 渲染 {{ fps }} FPS
+          </p>
+        </div>
+        <el-tag v-if="publishedVersion > 0" size="small" type="success">
+          v{{ publishedVersion }}
+        </el-tag>
+      </div>
+      <div class="toolbar">
+        <label v-if="isTemplate && equipments.length > 0" class="equip-picker">
+          <span>设备</span>
+          <select class="equip-select" :value="selectedEquipId ?? ''" @change="onEquipChange">
+            <option v-for="equipment in equipments" :key="equipment.id" :value="equipment.id">
+              {{ equipment.name }}（{{ equipment.code }}）
+            </option>
+          </select>
+        </label>
+        <ConnectionStatus />
+        <el-button @click="init">刷新</el-button>
+        <el-button
+          v-if="
+            auth.hasPermission('gfx:graphic:write') &&
+            graphic != null &&
+            graphic.kind !== 'FLOOR_PLAN'
+          "
+          type="primary"
+          @click="router.push({ name: 'graphic-editor', params: { id: graphicId } })"
+        >
+          编辑画面
+        </el-button>
+      </div>
     </header>
 
-    <p v-if="realtime.isCommunicationLost" class="comm-lost" role="status">
-      通讯中断：画面保留断线前的最后值并置灰，恢复连接后自动刷新。
-    </p>
-    <p v-if="displayError != null" class="page-error" role="alert">{{ displayError }}</p>
+    <el-alert
+      v-if="realtime.isCommunicationLost"
+      title="通讯中断"
+      description="画面保留断线前的最后值并置灰，恢复连接后自动刷新。"
+      type="warning"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="displayError != null"
+      :title="displayError"
+      type="error"
+      :closable="false"
+      show-icon
+    />
 
-    <div v-if="content != null && bound.length > 0" class="canvas-panel">
+    <div v-loading="loading" element-loading-text="画面加载中…" class="canvas-panel">
       <GraphicCanvas
+        v-if="content != null && bound.length > 0"
         :content="content"
         :bound="bound"
         :states="states"
         :symbols="symbols"
         @element-click="onElementClick"
       />
+      <el-empty
+        v-else-if="!loading && displayError == null"
+        description="画面没有图元"
+        :image-size="72"
+      />
+      <p v-else-if="!loading" class="canvas-fallback">画面暂不可用，请检查上方提示</p>
     </div>
-    <p v-else-if="loading" class="placeholder">画面加载中…</p>
-    <p v-else-if="displayError == null" class="placeholder">画面没有图元</p>
 
     <ControlConfirmDialog v-model="controlDialogVisible" :point="controlPoint" />
   </section>
@@ -274,102 +312,72 @@ function toMessage(error: unknown): string {
 </script>
 
 <style scoped>
-.graphic-runtime {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.page-head {
+.head-main {
   display: flex;
   align-items: center;
   gap: 12px;
-  flex-wrap: wrap;
+  min-width: 0;
 }
 
-.page-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+.head-text {
+  min-width: 0;
 }
 
 .back {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--bms-border);
+  border-radius: 999px;
+  background: var(--bms-bg);
   color: var(--bms-text-secondary);
-  font-size: 13px;
+  font-size: 12px;
   text-decoration: none;
 }
 
 .back:hover {
-  color: #2563eb;
-}
-
-.version {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-size: 12px;
+  border-color: var(--bms-border-strong);
+  color: var(--bms-primary);
 }
 
 .equip-picker {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  gap: 8px;
+  font-size: 12px;
   color: var(--bms-text-secondary);
 }
 
-.equip-picker select {
-  height: 26px;
-  max-width: 260px;
-  padding: 0 6px;
+.equip-select {
+  height: 32px;
+  max-width: 240px;
+  padding: 0 10px;
   border: 1px solid var(--bms-border);
-  border-radius: 4px;
+  border-radius: var(--bms-radius-sm);
   background: var(--bms-bg);
   color: var(--bms-text);
   font-size: 13px;
+  outline: none;
 }
 
-.hint {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.comm-lost,
-.page-error {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-size: 13px;
-}
-
-.comm-lost {
-  border: 1px solid #d1d5db;
-  background: #f3f4f6;
-  color: var(--bms-text-secondary);
-}
-
-.page-error {
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
+.equip-select:focus {
+  border-color: var(--bms-primary);
 }
 
 .canvas-panel {
-  height: calc(100vh - 220px);
-  min-height: 360px;
+  height: calc(100vh - 250px);
+  min-height: 400px;
 }
 
-.placeholder {
+.canvas-fallback {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 400px;
   margin: 0;
-  padding: 32px 12px;
   border: 1px dashed var(--bms-border);
-  border-radius: 6px;
+  border-radius: var(--bms-radius);
   background: var(--bms-bg);
-  color: var(--bms-text-secondary);
+  color: var(--bms-text-muted);
   font-size: 13px;
-  text-align: center;
 }
 </style>

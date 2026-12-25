@@ -1,49 +1,75 @@
 <template>
-  <section class="energy-analysis">
+  <section class="page">
     <header class="page-head">
-      <h2 class="page-title">分项与排名</h2>
-      <span class="panel-hint">按分摊规则汇总；没有分摊规则的用量计入“未分配”</span>
+      <div>
+        <h2 class="page-title">分项与排名</h2>
+        <p class="page-subtitle">按分摊规则汇总，没有分摊规则的用量计入“未分配”</p>
+      </div>
+      <div class="toolbar">
+        <el-button :loading="loading" @click="reload">刷新</el-button>
+      </div>
     </header>
 
-    <div class="toolbar">
-      <label class="control">
-        <span>能源类型</span>
-        <select v-model="energyType">
-          <option v-for="option in ENERGY_TYPES" :key="option.value" :value="option.value">
-            {{ option.label }}
-          </option>
-        </select>
-      </label>
-      <label class="control">
-        <span>排名维度</span>
-        <select v-model="rankDimension">
-          <option value="SPACE">按空间</option>
-          <option value="TENANT">按租户</option>
-        </select>
-      </label>
-      <label class="control">
-        <span>开始</span>
-        <input v-model="fromDate" type="date" />
-      </label>
-      <label class="control">
-        <span>结束</span>
-        <input v-model="toDate" type="date" />
-      </label>
-      <button class="primary" type="button" :disabled="loading" @click="reload">
-        {{ loading ? '加载中…' : '查询' }}
-      </button>
+    <div class="filter-bar">
+      <span class="filter-item">能源类型</span>
+      <el-select v-model="energyType" style="width: 110px">
+        <el-option
+          v-for="option in ENERGY_TYPES"
+          :key="option.value"
+          :label="option.label"
+          :value="option.value"
+        />
+      </el-select>
+      <span class="filter-item">排名维度</span>
+      <el-select v-model="rankDimension" style="width: 110px">
+        <el-option label="按空间" value="SPACE" />
+        <el-option label="按租户" value="TENANT" />
+      </el-select>
+      <span class="filter-item">开始</span>
+      <el-date-picker
+        v-model="fromDate"
+        type="date"
+        value-format="YYYY-MM-DD"
+        placeholder="开始日期"
+        :clearable="false"
+        style="width: 150px"
+      />
+      <span class="filter-item">结束</span>
+      <el-date-picker
+        v-model="toDate"
+        type="date"
+        value-format="YYYY-MM-DD"
+        placeholder="结束日期"
+        :clearable="false"
+        style="width: 150px"
+      />
+      <el-button type="primary" :loading="loading" @click="reload">查询</el-button>
     </div>
 
-    <p v-if="errorMessage != null" class="page-error" role="alert">{{ errorMessage }}</p>
-    <p v-if="incompleteHint != null" class="quality-banner" role="status">{{ incompleteHint }}</p>
+    <el-alert
+      v-if="errorMessage != null"
+      :title="errorMessage"
+      type="error"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="incompleteHint != null"
+      :title="incompleteHint"
+      type="warning"
+      :closable="false"
+      show-icon
+    />
 
     <section class="panel">
       <header class="panel-head">
-        <h3 class="panel-title">分项分析（桑基图）</h3>
-        <span class="panel-hint">项目总用量 → 分项</span>
+        <h3 class="panel-title">分项分析</h3>
+        <span class="panel-hint">项目总用量 → 分项（桑基图）</span>
       </header>
-      <div ref="sankeyEl" class="chart chart-sankey"></div>
-      <p v-if="categoryItems.length === 0" class="chart-empty">暂无分项数据</p>
+      <div class="panel-body">
+        <div ref="sankeyEl" class="chart-box"></div>
+        <p v-if="categoryItems.length === 0" class="empty">暂无分项数据</p>
+      </div>
     </section>
 
     <section class="panel">
@@ -51,34 +77,34 @@
         <h3 class="panel-title">{{ rankTitle }}</h3>
         <span class="panel-hint">Top 10，占比按本期合计计算</span>
       </header>
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>{{ rankDimension === 'SPACE' ? '空间' : '租户' }}</th>
-            <th>用量（{{ unit }}）</th>
-            <th>占比</th>
-            <th>质量</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(item, index) in ranking" :key="item.dimId">
-            <td>{{ index + 1 }}</td>
-            <td>{{ item.dimId === 'UNALLOCATED' ? '未分配' : labelOf(item.dimId) }}</td>
-            <td>{{ formatValue(item.usage) }}</td>
-            <td>
+      <div class="panel-body">
+        <el-table v-loading="loading" :data="ranking" size="small" border empty-text="暂无数据">
+          <el-table-column type="index" label="#" width="60" align="center" />
+          <el-table-column :label="rankDimension === 'SPACE' ? '空间' : '租户'" min-width="180">
+            <template #default="{ row }">
+              {{ row.dimId === 'UNALLOCATED' ? '未分配' : labelOf(row.dimId) }}
+            </template>
+          </el-table-column>
+          <el-table-column :label="`用量（${unit}）`" min-width="140" align="right">
+            <template #default="{ row }">
+              <span class="num">{{ formatValue(row.usage) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="占比" min-width="200">
+            <template #default="{ row }">
               <div class="bar-cell">
-                <span class="bar" :style="{ width: `${item.share}%` }"></span>
-                <span class="bar-label">{{ item.share.toFixed(1) }}%</span>
+                <span class="bar" :style="{ width: `${row.share}%` }"></span>
+                <span class="bar-label">{{ row.share.toFixed(1) }}%</span>
               </div>
-            </td>
-            <td><QualityTag :quality="item.quality" /></td>
-          </tr>
-          <tr v-if="ranking.length === 0">
-            <td colspan="5" class="empty">暂无数据</td>
-          </tr>
-        </tbody>
-      </table>
+            </template>
+          </el-table-column>
+          <el-table-column label="质量" width="90">
+            <template #default="{ row }">
+              <QualityTag :quality="row.quality" />
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </section>
   </section>
 </template>
@@ -340,166 +366,27 @@ function toIso(value: string, endOfDay = false): string {
 </script>
 
 <style scoped>
-.energy-analysis {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.page-head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.page-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.panel-hint {
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.control {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.control select,
-.control input {
-  height: 28px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 12px;
-}
-
-.primary {
-  height: 28px;
-  padding: 0 14px;
-  border: none;
-  border-radius: 4px;
-  background: #2563eb;
-  color: #ffffff;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.primary:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.page-error {
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid #fecaca;
-  border-radius: 4px;
-  background: #fef2f2;
-  color: #b91c1c;
-  font-size: 13px;
-}
-
-.quality-banner {
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid #fde68a;
-  border-radius: 4px;
-  background: #fffbeb;
-  color: #92400e;
-  font-size: 13px;
-}
-
-.panel {
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
-  padding: 12px;
-}
-
-.panel-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.panel-title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.chart {
-  width: 100%;
-}
-
-.chart-sankey {
-  height: 340px;
-}
-
-.chart-empty {
-  margin: 0;
-  text-align: center;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.data-table th,
-.data-table td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--bms-border);
-  text-align: left;
-}
-
-.data-table th {
-  font-weight: 600;
-  color: var(--bms-text-secondary);
-  font-size: 12px;
-}
-
-.data-table td.empty {
-  text-align: center;
-  color: var(--bms-text-secondary);
+.num {
+  font-variant-numeric: tabular-nums;
 }
 
 .bar-cell {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 160px;
 }
 
 .bar {
   display: inline-block;
   height: 8px;
   border-radius: 4px;
-  background: #93c5fd;
+  background: var(--bms-primary);
 }
 
 .bar-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--bms-text-secondary);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 </style>

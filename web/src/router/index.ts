@@ -43,6 +43,18 @@ const router = createRouter({
           meta: { title: '历史告警', permission: 'alm:alarm:read' },
         },
         {
+          path: 'alarms/rules',
+          name: 'alarm-rules',
+          component: () => import('@/modules/alarm/views/AlarmRulesView.vue'),
+          meta: { title: '告警规则', permission: 'alm:rule:read' },
+        },
+        {
+          path: 'alarms/notify',
+          name: 'alarm-notify',
+          component: () => import('@/modules/alarm/views/NotifyPoliciesView.vue'),
+          meta: { title: '通知策略', permission: 'alm:notify:read' },
+        },
+        {
           path: 'graphics',
           name: 'graphics',
           component: () => import('@/modules/graphic/views/GraphicListView.vue'),
@@ -83,6 +95,12 @@ const router = createRouter({
           name: 'energy-meters',
           component: () => import('@/modules/energy/views/MeterTopologyView.vue'),
           meta: { title: '计量拓扑与日结算', permission: 'nrg:settlement:read' },
+        },
+        {
+          path: 'ai/anomalies',
+          name: 'ai-anomalies',
+          component: () => import('@/modules/ai/views/AiAnomaliesView.vue'),
+          meta: { title: 'AI 能耗异常', permission: 'ai:anomaly:read' },
         },
         {
           path: 'strategy',
@@ -131,6 +149,12 @@ const router = createRouter({
           name: 'system-audit',
           component: () => import('@/modules/system/views/AuditLogsView.vue'),
           meta: { title: '审计日志', permission: 'iam:audit:read' },
+        },
+        {
+          path: 'control/settings',
+          name: 'control-settings',
+          component: () => import('@/modules/control/views/ControlSettingsView.vue'),
+          meta: { title: '控制设置', permission: 'ctl:setting:read' },
         },
         {
           path: 'forbidden',

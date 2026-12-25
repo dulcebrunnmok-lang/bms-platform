@@ -1,113 +1,138 @@
 <template>
-  <section class="monitor-home">
+  <section class="page">
     <header class="page-head">
-      <h2 class="page-title">实时监控</h2>
-      <ConnectionStatus />
+      <div>
+        <h2 class="page-title">实时监控</h2>
+        <p class="page-subtitle">按空间与设备查看点位实时值、质量码与控制状态</p>
+      </div>
+      <div class="toolbar">
+        <ConnectionStatus />
+        <el-button @click="loadTree">刷新</el-button>
+      </div>
     </header>
-    <p v-if="realtime.isCommunicationLost" class="comm-lost" role="status">
-      通讯中断：实时值已暂停更新，恢复连接后自动刷新。
-    </p>
-    <p v-if="errorMessage != null" class="page-error" role="alert">{{ errorMessage }}</p>
+
+    <el-alert
+      v-if="realtime.isCommunicationLost"
+      title="通讯中断：实时值已暂停更新，恢复连接后自动刷新。"
+      type="warning"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="errorMessage != null"
+      :title="errorMessage"
+      type="error"
+      :closable="false"
+      show-icon
+    />
 
     <div class="monitor-grid">
       <aside class="panel space-panel">
-        <h3 class="panel-title">空间</h3>
-        <ul v-if="tree.length > 0" class="space-tree">
-          <SpaceTreeNode
-            v-for="node in tree"
-            :key="node.id"
-            :node="node"
-            :selected-id="selectedSpaceId"
-            :depth="0"
-            @select="selectSpace"
-          />
-        </ul>
-        <p v-else class="empty">暂无空间</p>
+        <header class="panel-head">
+          <h3 class="panel-title">空间</h3>
+          <span class="panel-hint">选中后加载设备</span>
+        </header>
+        <div class="panel-body scroll-body">
+          <ul v-if="tree.length > 0" class="space-tree">
+            <SpaceTreeNode
+              v-for="node in tree"
+              :key="node.id"
+              :node="node"
+              :selected-id="selectedSpaceId"
+              :depth="0"
+              @select="selectSpace"
+            />
+          </ul>
+          <p v-else class="empty">暂无空间</p>
+        </div>
       </aside>
 
       <section class="panel equip-panel">
-        <h3 class="panel-title">设备</h3>
-        <ul v-if="equipments.length > 0" class="equip-list">
-          <li v-for="equipment in equipments" :key="equipment.id" class="equip-row">
-            <button
-              type="button"
+        <header class="panel-head">
+          <h3 class="panel-title">设备</h3>
+          <span class="panel-hint">{{ equipments.length }} 台</span>
+        </header>
+        <div class="panel-body scroll-body">
+          <ul v-if="equipments.length > 0" class="equip-list">
+            <li
+              v-for="equipment in equipments"
+              :key="equipment.id"
               class="equip-item"
-              :class="{ selected: equipment.id === selectedEquipId }"
+              :class="{ active: equipment.id === selectedEquipId }"
               @click="selectEquipment(equipment.id)"
             >
-              <span class="equip-name">{{ equipment.name }}</span>
-              <span class="equip-meta">{{ equipment.equipType }}</span>
-            </button>
-            <button
-              type="button"
-              class="equip-graphic"
-              title="打开设备画面"
-              @click="openEquipmentGraphic(equipment)"
-            >
-              画面
-            </button>
-          </li>
-        </ul>
-        <p v-else class="empty">该空间暂无设备</p>
+              <span class="equip-main">
+                <span class="equip-name">{{ equipment.name }}</span>
+                <span class="hint">{{ equipment.equipType }}</span>
+              </span>
+              <el-button link type="primary" size="small" @click.stop="openEquipmentGraphic(equipment)">
+                画面
+              </el-button>
+            </li>
+          </ul>
+          <p v-else class="empty">该空间暂无设备</p>
+        </div>
       </section>
 
       <section class="panel point-panel">
-        <div class="panel-head">
+        <header class="panel-head">
           <h3 class="panel-title">点位实时值</h3>
-          <span class="panel-hint">{{ points.length }} 个点位</span>
-        </div>
-        <div class="table-scroll">
-          <table class="point-table">
-            <thead>
-              <tr>
-                <th>点位</th>
-                <th>编码</th>
-                <th>实时值</th>
-                <th>质量</th>
-                <th>更新时间</th>
-                <th>控制状态</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="point in points" :key="point.id">
-                <td>{{ point.name }}</td>
-                <td class="mono">{{ point.code }}</td>
-                <td :class="{ 'value-lost': realtime.isCommunicationLost }">
-                  {{ displayValue(point) }}
-                </td>
-                <td :class="{ 'value-lost': realtime.isCommunicationLost }">
-                  {{ displayQuality(point) }}
-                </td>
-                <td class="mono">{{ displayTime(point) }}</td>
-                <td>
-                  <span
-                    v-if="commandStatusFor(point) != null"
-                    class="command-status"
-                    :class="`command-${commandStatusFor(point)?.tone}`"
-                    :title="commandStatusFor(point)?.hint ?? ''"
-                  >
-                    {{ commandStatusFor(point)?.label }}
-                  </span>
-                  <span v-else class="empty-inline">—</span>
-                </td>
-                <td>
-                  <button
-                    v-if="point.writable && point.enabled"
-                    type="button"
-                    class="control-button"
-                    @click="openControl(point)"
-                  >
-                    控制
-                  </button>
-                  <span v-else class="empty-inline">只读</span>
-                </td>
-              </tr>
-              <tr v-if="points.length === 0">
-                <td colspan="7" class="empty">暂无点位</td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="panel-toolbar">
+            <span class="hint">{{ points.length }} 个点位</span>
+          </div>
+        </header>
+        <div class="panel-body">
+          <el-table size="small" border :data="points" empty-text="暂无点位" max-height="560">
+            <el-table-column prop="name" label="点位" min-width="140" />
+            <el-table-column label="编码" width="150">
+              <template #default="{ row }">
+                <span class="mono">{{ row.code }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="实时值" width="140">
+              <template #default="{ row }">
+                <span :class="{ 'value-lost': realtime.isCommunicationLost }">
+                  {{ displayValue(row) }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="质量" min-width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="qualityTone(row)">{{ displayQuality(row) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="更新时间" width="110">
+              <template #default="{ row }">
+                <span class="mono">{{ displayTime(row) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="控制状态" width="120">
+              <template #default="{ row }">
+                <el-tag
+                  v-if="commandStatusFor(row) != null"
+                  size="small"
+                  :type="commandTone(row)"
+                  :title="commandStatusFor(row)?.hint ?? ''"
+                >
+                  {{ commandStatusFor(row)?.label }}
+                </el-tag>
+                <span v-else class="hint">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="90" fixed="right">
+              <template #default="{ row }">
+                <el-button
+                  v-if="row.writable && row.enabled"
+                  link
+                  type="primary"
+                  @click="openControl(row)"
+                >
+                  控制
+                </el-button>
+                <span v-else class="hint">只读</span>
+              </template>
+            </el-table-column>
+          </el-table>
         </div>
       </section>
     </div>
@@ -408,6 +433,18 @@ function displayQuality(point: Point): string {
   return decodeQuality(value.quality).label
 }
 
+/** 质量标签色调：正常为绿色，异常为橙色，无数据或通讯中断为灰色。 */
+function qualityTone(point: Point): 'success' | 'warning' | 'info' {
+  if (realtime.isCommunicationLost) {
+    return 'info'
+  }
+  const value = realtime.values[point.id]
+  if (value == null) {
+    return 'info'
+  }
+  return decodeQuality(value.quality).good ? 'success' : 'warning'
+}
+
 function displayTime(point: Point): string {
   if (realtime.isCommunicationLost) {
     return '—'
@@ -424,6 +461,12 @@ function commandStatusFor(point: Point) {
   return command == null ? null : describeStatus(command.status)
 }
 
+/** 指令状态标签色调；无状态下退回 info，避免模板中取到 undefined。 */
+function commandTone(point: Point): 'info' | 'success' | 'warning' | 'danger' {
+  const status = commandStatusFor(point)
+  return status == null ? 'info' : status.tone
+}
+
 function openControl(point: Point): void {
   selectedPoint.value = point
   controlDialogVisible.value = true
@@ -435,73 +478,21 @@ function toMessage(error: unknown): string {
 </script>
 
 <style scoped>
-.monitor-home {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.page-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.page-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.comm-lost {
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid #d1d5db;
-  border-radius: 4px;
-  background: #f3f4f6;
-  color: var(--bms-text-secondary);
-  font-size: 13px;
-}
-
-.page-error {
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid #fecaca;
-  border-radius: 4px;
-  background: #fef2f2;
-  color: #b91c1c;
-  font-size: 13px;
-}
-
 .monitor-grid {
   display: grid;
-  grid-template-columns: 220px 240px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 240px 260px minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
 }
 
-.panel {
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
-  padding: 12px;
+.space-panel,
+.equip-panel {
+  min-height: 480px;
 }
 
-.panel-title {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.panel-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.panel-hint {
-  font-size: 12px;
-  color: var(--bms-text-secondary);
+.scroll-body {
+  max-height: 560px;
+  overflow: auto;
 }
 
 .space-tree,
@@ -514,41 +505,15 @@ function toMessage(error: unknown): string {
 .equip-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-}
-
-.equip-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.equip-graphic {
-  flex: none;
-  padding: 2px 6px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text-secondary);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.equip-graphic:hover {
-  border-color: #93c5fd;
-  color: #1d4ed8;
+  gap: 2px;
 }
 
 .equip-item {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
+  align-items: center;
+  gap: 8px;
   padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: none;
-  text-align: left;
+  border-radius: var(--bms-radius-sm);
   cursor: pointer;
 }
 
@@ -556,105 +521,50 @@ function toMessage(error: unknown): string {
   background: var(--bms-bg-muted);
 }
 
-.equip-item.selected {
-  border-color: #bfdbfe;
-  background: #eff6ff;
+.equip-item.active {
+  background: var(--bms-primary-soft);
+}
+
+.equip-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .equip-name {
   font-size: 13px;
-  color: var(--bms-text);
-}
-
-.equip-meta {
-  font-size: 11px;
-  color: var(--bms-text-secondary);
-}
-
-.table-scroll {
-  overflow: auto;
-  max-height: 66vh;
-}
-
-.point-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.point-table th,
-.point-table td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--bms-border);
-  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.point-table th {
-  position: sticky;
-  top: 0;
-  background: var(--bms-bg-muted);
-  font-weight: 500;
-  color: var(--bms-text-secondary);
 }
 
 .value-lost {
   color: var(--bms-text-secondary);
 }
 
-.mono {
-  font-family: 'JetBrains Mono', Consolas, monospace;
-  font-size: 12px;
+@media (max-width: 1200px) {
+  .monitor-grid {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+
+  .point-panel {
+    grid-column: 1 / -1;
+  }
 }
 
-.command-status {
-  padding: 1px 6px;
-  border-radius: 3px;
-  font-size: 12px;
-}
+@media (max-width: 900px) {
+  .monitor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 
-.command-success {
-  background: #ecfdf5;
-  color: #047857;
-}
+  .point-panel {
+    grid-column: auto;
+  }
 
-.command-warning {
-  background: #fffbeb;
-  color: #92400e;
-}
-
-.command-danger {
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.command-info {
-  background: #eff6ff;
-  color: #1d4ed8;
-}
-
-.control-button {
-  padding: 2px 8px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.control-button:hover {
-  border-color: #93c5fd;
-  color: #1d4ed8;
-}
-
-.empty-inline {
-  color: var(--bms-text-secondary);
-}
-
-.empty {
-  padding: 12px 8px;
-  color: var(--bms-text-secondary);
-  font-size: 12px;
-  text-align: center;
+  .scroll-body {
+    max-height: 320px;
+  }
 }
 </style>

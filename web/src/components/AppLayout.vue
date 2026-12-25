@@ -93,8 +93,10 @@ const groups: NavGroup[] = [
     items: [
       { to: '/monitor', label: '实时监控', permission: 'rt:value:read' },
       { to: '/history', label: '历史曲线', permission: 'rt:value:read' },
-      { to: '/alarms', label: '活动告警', permission: 'alm:alarm:read' },
-      { to: '/alarms/history', label: '历史告警', permission: 'alm:alarm:read' },
+      { to: '/alarms', label: '活动告警', permission: 'alm:alarm:read', exact: true },
+      { to: '/alarms/history', label: '历史告警', permission: 'alm:alarm:read', exact: true },
+      { to: '/alarms/rules', label: '告警规则', permission: 'alm:rule:read', exact: true },
+      { to: '/alarms/notify', label: '通知策略', permission: 'alm:notify:read', exact: true },
     ],
   },
   {
@@ -107,6 +109,7 @@ const groups: NavGroup[] = [
       { to: '/energy', label: '能耗总览', permission: 'nrg:summary:read', exact: true },
       { to: '/energy/analysis', label: '分项与排名', permission: 'nrg:summary:read' },
       { to: '/energy/meters', label: '计量与结算', permission: 'nrg:settlement:read' },
+      { to: '/ai/anomalies', label: 'AI 能耗异常', permission: 'ai:anomaly:read' },
     ],
   },
   {
@@ -129,6 +132,7 @@ const groups: NavGroup[] = [
       { to: '/system/users', label: '用户管理', permission: 'iam:user:read' },
       { to: '/system/roles', label: '角色权限', permission: 'iam:role:read' },
       { to: '/system/audit', label: '审计日志', permission: 'iam:audit:read' },
+      { to: '/control/settings', label: '控制设置', permission: 'ctl:setting:read' },
       { to: '/ops', label: '系统运维', permission: 'ops:gateway:read' },
     ],
   },

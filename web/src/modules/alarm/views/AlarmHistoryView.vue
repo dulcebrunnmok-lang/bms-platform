@@ -1,72 +1,126 @@
 <template>
-  <section class="alarm-history">
-    <header class="toolbar">
-      <h2>历史告警</h2>
-      <label>
-        <span>开始</span>
-        <input v-model="from" type="datetime-local" />
-      </label>
-      <label>
-        <span>结束</span>
-        <input v-model="to" type="datetime-local" />
-      </label>
-      <label>
-        <span>状态</span>
-        <select v-model="status">
-          <option value="">全部</option>
-          <option value="ACTIVE_UNACK">活动未确认</option>
-          <option value="ACTIVE_ACK">活动已确认</option>
-          <option value="CLEARED_UNACK">已恢复未确认</option>
-          <option value="CLOSED">已关闭</option>
-        </select>
-      </label>
-      <button class="primary" type="button" :disabled="loading" @click="search">查询</button>
+  <section class="page">
+    <header class="page-head">
+      <div>
+        <h2 class="page-title">历史告警</h2>
+        <p class="page-subtitle">按时间与状态检索已发生的告警，仅用于追溯与分析</p>
+      </div>
+      <div class="toolbar">
+        <el-button :disabled="loading" @click="search">刷新</el-button>
+      </div>
     </header>
 
-    <p v-if="errorMessage != null" class="error">{{ errorMessage }}</p>
-    <p v-if="loading && items.length === 0" class="hint">加载中…</p>
-    <p v-else-if="items.length === 0" class="hint">没有符合条件的告警。</p>
+    <ul class="stat-grid">
+      <li class="stat-card">
+        <div class="stat-label">已加载告警</div>
+        <div class="stat-value">{{ items.length }}</div>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">紧急（1 级）</div>
+        <div class="stat-value">{{ urgentCount }}</div>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">活动未确认</div>
+        <div class="stat-value">{{ unackedCount }}</div>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">已关闭</div>
+        <div class="stat-value">{{ closedCount }}</div>
+      </li>
+    </ul>
 
-    <table v-else class="history-table">
-      <thead>
-        <tr>
-          <th>级别</th>
-          <th>触发时间</th>
-          <th>规则 / 点位</th>
-          <th>触发值</th>
-          <th>次数</th>
-          <th>状态</th>
-          <th>恢复时间</th>
-          <th>确认时间</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="event in items" :key="event.id">
-          <td>
-            <span class="level" :class="`level-${event.level}`">{{ levelLabel(event.level) }}</span>
-          </td>
-          <td class="time">{{ formatTime(event.triggeredAt) }}</td>
-          <td>
-            <div class="rule-name">{{ event.ruleName ?? '告警规则' }}</div>
-            <div class="point-name">{{ event.pointName ?? event.pointId }}</div>
-          </td>
-          <td>{{ event.triggerValue ?? '—' }}</td>
-          <td>{{ event.occurrenceCount ?? 1 }}</td>
-          <td>{{ statusLabel(event.status) }}</td>
-          <td class="time">{{ event.clearedAt == null ? '—' : formatTime(event.clearedAt) }}</td>
-          <td class="time">{{ event.ackedAt == null ? '—' : formatTime(event.ackedAt) }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <el-alert
+      v-if="errorMessage != null"
+      :title="errorMessage ?? ''"
+      type="error"
+      :closable="false"
+      show-icon
+    />
 
-    <div v-if="nextCursor != null" class="more">
-      <button class="ghost" type="button" :disabled="loading" @click="loadMore">加载更多</button>
-    </div>
+    <section class="panel">
+      <div class="panel-head">
+        <div class="filter-bar">
+          <el-date-picker
+            v-model="from"
+            type="date"
+            placeholder="开始日期"
+            value-format="YYYY-MM-DD"
+            style="width: 160px"
+          />
+          <el-date-picker
+            v-model="to"
+            type="date"
+            placeholder="结束日期"
+            value-format="YYYY-MM-DD"
+            style="width: 160px"
+          />
+          <el-select v-model="status" placeholder="全部状态" style="width: 160px">
+            <el-option label="全部状态" value="" />
+            <el-option label="活动未确认" value="ACTIVE_UNACK" />
+            <el-option label="活动已确认" value="ACTIVE_ACK" />
+            <el-option label="已恢复未确认" value="CLEARED_UNACK" />
+            <el-option label="已关闭" value="CLOSED" />
+          </el-select>
+          <el-button type="primary" :disabled="loading" @click="search">查询</el-button>
+        </div>
+        <span class="hint">已加载 {{ items.length }} 条</span>
+      </div>
+      <div class="panel-body">
+        <el-table
+          v-loading="loading"
+          :data="items"
+          size="small"
+          border
+          empty-text="没有符合条件的告警"
+        >
+          <el-table-column label="级别" width="90">
+            <template #default="{ row }">
+              <el-tag :type="levelTagType(row.level)" size="small">{{ levelLabel(row.level) }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="触发时间" width="180">
+            <template #default="{ row }">{{ formatTime(row.triggeredAt) }}</template>
+          </el-table-column>
+          <el-table-column label="规则 / 点位" min-width="220">
+            <template #default="{ row }">
+              <div class="rule-name">{{ row.ruleName ?? '告警规则' }}</div>
+              <div class="point-name">{{ row.pointName ?? row.pointId }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="触发值" width="110">
+            <template #default="{ row }">{{ row.triggerValue ?? '—' }}</template>
+          </el-table-column>
+          <el-table-column label="次数" width="80">
+            <template #default="{ row }">{{ row.occurrenceCount ?? 1 }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="130">
+            <template #default="{ row }">
+              <el-tag :type="statusTagType(row.status)" size="small">
+                {{ statusLabel(row.status) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="恢复时间" width="180">
+            <template #default="{ row }">
+              {{ row.clearedAt == null ? '—' : formatTime(row.clearedAt) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="确认时间" width="180">
+            <template #default="{ row }">
+              {{ row.ackedAt == null ? '—' : formatTime(row.ackedAt) }}
+            </template>
+          </el-table-column>
+        </el-table>
+        <div v-if="nextCursor != null" class="pager">
+          <el-button :loading="loading" @click="loadMore">加载更多</el-button>
+        </div>
+      </div>
+    </section>
   </section>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import { alarmApi, type AlarmEventItem, type AlarmEventStatus } from '@/api/alarm'
 
@@ -78,11 +132,19 @@ const loading = ref(false)
 
 const errorMessage = ref<string | null>(null)
 
-const from = ref('')
+const from = ref<string | null>('')
 
-const to = ref('')
+const to = ref<string | null>('')
 
 const status = ref<AlarmEventStatus | ''>('')
+
+const urgentCount = computed(() => items.value.filter((event) => event.level === 1).length)
+
+const unackedCount = computed(
+  () => items.value.filter((event) => event.status === 'ACTIVE_UNACK').length,
+)
+
+const closedCount = computed(() => items.value.filter((event) => event.status === 'CLOSED').length)
 
 onMounted(() => {
   void search()
@@ -129,8 +191,8 @@ async function loadMore(): Promise<void> {
   }
 }
 
-function toIso(local: string): string | undefined {
-  if (local === '') {
+function toIso(local: string | null): string | undefined {
+  if (local == null || local === '') {
     return undefined
   }
   const date = new Date(local)
@@ -139,6 +201,19 @@ function toIso(local: string): string | undefined {
 
 function levelLabel(level: number): string {
   return { 1: '紧急', 2: '重要', 3: '一般', 4: '提示' }[level] ?? String(level)
+}
+
+function levelTagType(level: number): 'danger' | 'warning' | 'primary' | 'info' {
+  if (level === 1) {
+    return 'danger'
+  }
+  if (level === 2) {
+    return 'warning'
+  }
+  if (level === 3) {
+    return 'primary'
+  }
+  return 'info'
 }
 
 function statusLabel(value: string): string {
@@ -151,6 +226,19 @@ function statusLabel(value: string): string {
   return labels[value] ?? value
 }
 
+function statusTagType(value: string): 'danger' | 'warning' | 'success' | 'info' {
+  if (value === 'ACTIVE_UNACK') {
+    return 'danger'
+  }
+  if (value === 'ACTIVE_ACK') {
+    return 'warning'
+  }
+  if (value === 'CLOSED') {
+    return 'success'
+  }
+  return 'info'
+}
+
 function formatTime(raw: string): string {
   const date = new Date(raw)
   return Number.isNaN(date.getTime()) ? raw : date.toLocaleString()
@@ -158,144 +246,18 @@ function formatTime(raw: string): string {
 </script>
 
 <style scoped>
-.alarm-history {
-  background: var(--bms-bg);
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  padding: 14px 16px;
-}
-
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-
-.toolbar h2 {
-  margin: 0;
-  font-size: 15px;
-}
-
-.toolbar label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--bms-text-secondary);
-}
-
-input,
-select {
-  height: 28px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 13px;
-  padding: 0 6px;
-}
-
-.primary,
-.ghost {
-  height: 28px;
-  padding: 0 12px;
-  border-radius: 4px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.primary {
-  border: 1px solid #2563eb;
-  background: #2563eb;
-  color: #fff;
-}
-
-.ghost {
-  border: 1px solid var(--bms-border);
-  background: var(--bms-bg);
-  color: var(--bms-text);
-}
-
-.history-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.history-table th,
-.history-table td {
-  border-bottom: 1px solid var(--bms-border);
-  padding: 7px 8px;
-  text-align: left;
-  vertical-align: top;
-}
-
-.history-table th {
-  color: var(--bms-text-secondary);
-  font-weight: 500;
-  background: var(--bms-bg-muted);
-}
-
-.time {
-  white-space: nowrap;
-  color: var(--bms-text-secondary);
-}
-
 .rule-name {
   font-weight: 500;
 }
 
 .point-name {
-  color: var(--bms-text-secondary);
-}
-
-.level {
-  display: inline-block;
-  min-width: 34px;
-  padding: 1px 6px;
-  border-radius: 10px;
   font-size: 12px;
-  text-align: center;
-}
-
-.level-1 {
-  background: #fee2e2;
-  color: #b91c1c;
-}
-
-.level-2 {
-  background: #ffedd5;
-  color: #c2410c;
-}
-
-.level-3 {
-  background: #fef9c3;
-  color: #a16207;
-}
-
-.level-4 {
-  background: #e0f2fe;
-  color: #0369a1;
-}
-
-.more {
-  margin-top: 12px;
-  text-align: center;
-}
-
-.hint,
-.error {
-  margin: 8px 0;
-  font-size: 13px;
-}
-
-.hint {
   color: var(--bms-text-secondary);
 }
 
-.error {
-  color: #dc2626;
+.pager {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
 }
 </style>

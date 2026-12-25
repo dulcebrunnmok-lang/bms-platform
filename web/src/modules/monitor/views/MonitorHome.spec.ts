@@ -1,4 +1,5 @@
-import { flushPromises, mount } from '@vue/test-utils'
+﻿import { flushPromises, mount } from '@vue/test-utils'
+import ElementPlus from 'element-plus'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -96,7 +97,7 @@ describe('MonitorHome', () => {
   })
 
   it('render_whenMounted_shouldShowTitleAndSpaceTree', async () => {
-    const wrapper = mount(MonitorHome, { global: { plugins: [pinia] } })
+    const wrapper = mount(MonitorHome, { global: { plugins: [pinia, ElementPlus] } })
     await flushPromises()
     await flushPromises()
 
@@ -107,7 +108,7 @@ describe('MonitorHome', () => {
   })
 
   it('render_whenRealtimeDisconnected_shouldMarkValuesAsCommunicationLost', async () => {
-    const wrapper = mount(MonitorHome, { global: { plugins: [pinia] } })
+    const wrapper = mount(MonitorHome, { global: { plugins: [pinia, ElementPlus] } })
     await flushPromises()
     await flushPromises()
 
@@ -116,7 +117,7 @@ describe('MonitorHome', () => {
   })
 
   it('render_whenRealtimeConnected_shouldShowPushedValue', async () => {
-    const wrapper = mount(MonitorHome, { global: { plugins: [pinia] } })
+    const wrapper = mount(MonitorHome, { global: { plugins: [pinia, ElementPlus] } })
     await flushPromises()
     await flushPromises()
 
@@ -130,7 +131,7 @@ describe('MonitorHome', () => {
   })
 
   it('control_whenModbusPoint_shouldWarnAboutMissingPriorityProtection', async () => {
-    const wrapper = mount(MonitorHome, { global: { plugins: [pinia] } })
+    const wrapper = mount(MonitorHome, { global: { plugins: [pinia, ElementPlus] } })
     await flushPromises()
     await flushPromises()
 

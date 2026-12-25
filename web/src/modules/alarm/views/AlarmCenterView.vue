@@ -1,100 +1,125 @@
 <template>
-  <section class="alarm-center">
-    <header class="toolbar">
-      <h2>活动告警</h2>
-      <span class="count" :class="{ danger: alarm.unackedCount > 0 }">
-        未确认 {{ alarm.unackedCount }} / 活动 {{ alarm.active.length }}
-      </span>
-      <label class="level-filter">
-        <span>级别</span>
-        <select v-model="levelFilter">
-          <option value="">全部</option>
-          <option value="1">1 紧急</option>
-          <option value="2">2 重要</option>
-          <option value="3">3 一般</option>
-          <option value="4">4 提示</option>
-        </select>
-      </label>
-      <label class="sound-toggle">
-        <input
-          type="checkbox"
-          :checked="alarm.soundEnabled"
-          @change="onSoundChange"
-        />
-        <span>告警声音</span>
-      </label>
-      <button class="ghost" type="button" :disabled="alarm.loading" @click="reload">
-        刷新
-      </button>
-      <button
-        class="primary"
-        type="button"
-        :disabled="alarm.selectedIds.length === 0"
-        @click="onBatchAck"
-      >
-        批量确认（{{ alarm.selectedIds.length }}）
-      </button>
+  <section class="page">
+    <header class="page-head">
+      <div>
+        <h2 class="page-title">活动告警</h2>
+        <p class="page-subtitle">实时接收告警推送，按级别确认或关闭未处理的告警</p>
+      </div>
+      <div class="toolbar">
+        <el-button :disabled="alarm.loading" @click="reload">刷新</el-button>
+        <el-button
+          type="primary"
+          :disabled="alarm.selectedIds.length === 0"
+          @click="onBatchAck"
+        >
+          批量确认（{{ alarm.selectedIds.length }}）
+        </el-button>
+      </div>
     </header>
 
-    <p v-if="alarm.errorMessage != null" class="error">{{ alarm.errorMessage }}</p>
-    <p v-if="alarm.loading" class="hint">加载中…</p>
-    <p v-else-if="filtered.length === 0" class="hint">当前没有活动告警。</p>
+    <ul class="stat-grid">
+      <li class="stat-card">
+        <div class="stat-label">活动告警</div>
+        <div class="stat-value">{{ alarm.active.length }}</div>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">未确认</div>
+        <div class="stat-value" :class="{ danger: alarm.unackedCount > 0 }">
+          {{ alarm.unackedCount }}
+        </div>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">紧急（1 级）</div>
+        <div class="stat-value">{{ urgentCount }}</div>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">重要（2 级）</div>
+        <div class="stat-value">{{ importantCount }}</div>
+      </li>
+    </ul>
 
-    <table v-else class="alarm-table">
-      <thead>
-        <tr>
-          <th class="col-check">
-            <input
-              type="checkbox"
-              :checked="allSelected"
-              aria-label="全选"
-              @change="toggleAll"
-            />
-          </th>
-          <th>级别</th>
-          <th>触发时间</th>
-          <th>规则 / 点位</th>
-          <th>触发值</th>
-          <th>次数</th>
-          <th>状态</th>
-          <th>操作</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="event in filtered" :key="event.id">
-          <td class="col-check">
-            <input
-              type="checkbox"
-              :checked="alarm.selectedIds.includes(event.id)"
-              :aria-label="`选择告警 ${event.id}`"
-              @change="alarm.toggleSelected(event.id)"
-            />
-          </td>
-          <td>
-            <span class="level" :class="`level-${event.level}`">{{ levelLabel(event.level) }}</span>
-          </td>
-          <td class="time">{{ formatTime(event.triggeredAt) }}</td>
-          <td>
-            <div class="rule-name">{{ event.ruleName ?? '告警规则' }}</div>
-            <div class="point-name">{{ event.pointName ?? event.pointId }}</div>
-          </td>
-          <td>{{ event.triggerValue ?? '—' }}</td>
-          <td>{{ event.occurrenceCount ?? 1 }}</td>
-          <td>{{ statusLabel(event.status) }}</td>
-          <td class="actions">
-            <button
-              v-if="event.status === 'ACTIVE_UNACK'"
-              class="link"
-              type="button"
-              @click="onAck(event)"
-            >
-              确认
-            </button>
-            <button class="link muted" type="button" @click="onClose(event)">关闭</button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <el-alert
+      v-if="alarm.errorMessage != null"
+      :title="alarm.errorMessage ?? ''"
+      type="error"
+      :closable="false"
+      show-icon
+    />
+
+    <section class="panel">
+      <div class="panel-head">
+        <div class="filter-bar">
+          <el-select v-model="levelFilter" placeholder="全部级别" style="width: 140px">
+            <el-option label="全部级别" value="" />
+            <el-option label="1 紧急" value="1" />
+            <el-option label="2 重要" value="2" />
+            <el-option label="3 一般" value="3" />
+            <el-option label="4 提示" value="4" />
+          </el-select>
+          <span class="filter-item">
+            <span>告警声音</span>
+            <el-switch :model-value="alarm.soundEnabled" @change="onSoundChange" />
+          </span>
+        </div>
+        <span class="hint">
+          未确认 {{ alarm.unackedCount }} / 活动 {{ alarm.active.length }}，当前显示
+          {{ filtered.length }} 条
+        </span>
+      </div>
+      <div class="panel-body">
+        <el-table
+          v-loading="alarm.loading"
+          :data="filtered"
+          row-key="id"
+          size="small"
+          border
+          empty-text="当前没有活动告警"
+          @selection-change="onSelectionChange"
+        >
+          <el-table-column type="selection" width="46" />
+          <el-table-column label="级别" width="90">
+            <template #default="{ row }">
+              <el-tag :type="levelTagType(row.level)" size="small">{{ levelLabel(row.level) }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="触发时间" width="180">
+            <template #default="{ row }">{{ formatTime(row.triggeredAt) }}</template>
+          </el-table-column>
+          <el-table-column label="规则 / 点位" min-width="220">
+            <template #default="{ row }">
+              <div class="rule-name">{{ row.ruleName ?? '告警规则' }}</div>
+              <div class="point-name">{{ row.pointName ?? row.pointId }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="触发值" width="110">
+            <template #default="{ row }">{{ row.triggerValue ?? '—' }}</template>
+          </el-table-column>
+          <el-table-column label="次数" width="80">
+            <template #default="{ row }">{{ row.occurrenceCount ?? 1 }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="130">
+            <template #default="{ row }">
+              <el-tag :type="statusTagType(row.status)" size="small">
+                {{ statusLabel(row.status) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="120" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.status === 'ACTIVE_UNACK'"
+                link
+                type="primary"
+                @click="onAck(row)"
+              >
+                确认
+              </el-button>
+              <el-button link type="primary" @click="onClose(row)">关闭</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </section>
   </section>
 </template>
 
@@ -116,11 +141,9 @@ const filtered = computed(() =>
     : alarm.sorted.filter((event) => event.level === Number(levelFilter.value)),
 )
 
-const allSelected = computed(
-  () =>
-    filtered.value.length > 0 &&
-    filtered.value.every((event) => alarm.selectedIds.includes(event.id)),
-)
+const urgentCount = computed(() => alarm.active.filter((event) => event.level === 1).length)
+
+const importantCount = computed(() => alarm.active.filter((event) => event.level === 2).length)
 
 onMounted(async () => {
   alarm.ensurePushListener()
@@ -143,12 +166,12 @@ async function reload(): Promise<void> {
   await alarm.loadActive()
 }
 
-function toggleAll(): void {
-  alarm.setSelected(allSelected.value ? [] : filtered.value.map((event) => event.id))
+function onSelectionChange(rows: AlarmEventItem[]): void {
+  alarm.setSelected(rows.map((event) => event.id))
 }
 
-function onSoundChange(event: Event): void {
-  alarm.setSoundEnabled((event.target as HTMLInputElement).checked)
+function onSoundChange(value: string | number | boolean): void {
+  alarm.setSoundEnabled(value === true)
 }
 
 async function onAck(event: AlarmEventItem): Promise<void> {
@@ -185,6 +208,19 @@ function levelLabel(level: number): string {
   return { 1: '紧急', 2: '重要', 3: '一般', 4: '提示' }[level] ?? String(level)
 }
 
+function levelTagType(level: number): 'danger' | 'warning' | 'primary' | 'info' {
+  if (level === 1) {
+    return 'danger'
+  }
+  if (level === 2) {
+    return 'warning'
+  }
+  if (level === 3) {
+    return 'primary'
+  }
+  return 'info'
+}
+
 function statusLabel(status: string): string {
   const labels: Record<string, string> = {
     ACTIVE_UNACK: '活动未确认',
@@ -195,6 +231,19 @@ function statusLabel(status: string): string {
   return labels[status] ?? status
 }
 
+function statusTagType(status: string): 'danger' | 'warning' | 'success' | 'info' {
+  if (status === 'ACTIVE_UNACK') {
+    return 'danger'
+  }
+  if (status === 'ACTIVE_ACK') {
+    return 'warning'
+  }
+  if (status === 'CLOSED') {
+    return 'success'
+  }
+  return 'info'
+}
+
 function formatTime(raw: string): string {
   const date = new Date(raw)
   return Number.isNaN(date.getTime()) ? raw : date.toLocaleString()
@@ -202,107 +251,8 @@ function formatTime(raw: string): string {
 </script>
 
 <style scoped>
-.alarm-center {
-  background: var(--bms-bg);
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  padding: 14px 16px;
-}
-
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-
-.toolbar h2 {
-  margin: 0;
-  font-size: 15px;
-}
-
-.count {
-  color: var(--bms-text-secondary);
-  font-size: 13px;
-}
-
-.count.danger {
-  color: #dc2626;
-  font-weight: 600;
-}
-
-.level-filter,
-.sound-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--bms-text-secondary);
-}
-
-select {
-  height: 28px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-}
-
-.ghost,
-.primary {
-  height: 28px;
-  padding: 0 12px;
-  border-radius: 4px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.ghost {
-  border: 1px solid var(--bms-border);
-  background: var(--bms-bg);
-  color: var(--bms-text);
-}
-
-.primary {
-  border: 1px solid #2563eb;
-  background: #2563eb;
-  color: #fff;
-}
-
-.primary:disabled,
-.ghost:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.alarm-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.alarm-table th,
-.alarm-table td {
-  border-bottom: 1px solid var(--bms-border);
-  padding: 7px 8px;
-  text-align: left;
-  vertical-align: top;
-}
-
-.alarm-table th {
-  color: var(--bms-text-secondary);
-  font-weight: 500;
-  background: var(--bms-bg-muted);
-}
-
-.col-check {
-  width: 30px;
-}
-
-.time {
-  white-space: nowrap;
-  color: var(--bms-text-secondary);
+.stat-value.danger {
+  color: var(--bms-danger);
 }
 
 .rule-name {
@@ -310,66 +260,7 @@ select {
 }
 
 .point-name {
-  color: var(--bms-text-secondary);
-}
-
-.level {
-  display: inline-block;
-  min-width: 34px;
-  padding: 1px 6px;
-  border-radius: 10px;
   font-size: 12px;
-  text-align: center;
-}
-
-.level-1 {
-  background: #fee2e2;
-  color: #b91c1c;
-}
-
-.level-2 {
-  background: #ffedd5;
-  color: #c2410c;
-}
-
-.level-3 {
-  background: #fef9c3;
-  color: #a16207;
-}
-
-.level-4 {
-  background: #e0f2fe;
-  color: #0369a1;
-}
-
-.actions {
-  white-space: nowrap;
-}
-
-.link {
-  border: none;
-  background: none;
-  color: #2563eb;
-  cursor: pointer;
-  font-size: 13px;
-  padding: 0 4px 0 0;
-}
-
-.link.muted {
   color: var(--bms-text-secondary);
-}
-
-.hint,
-.error {
-  margin: 8px 0;
-  font-size: 13px;
-}
-
-.hint {
-  color: var(--bms-text-secondary);
-}
-
-.error {
-  color: #dc2626;
 }
 </style>

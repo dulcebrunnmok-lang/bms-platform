@@ -1,77 +1,100 @@
 <template>
-  <section class="ops-page">
+  <section class="page">
     <header class="page-head">
-      <h2 class="page-title">系统运维</h2>
-      <span class="hint">网关状态每 30 秒自动刷新（离线 90 秒内可见）</span>
-      <span class="spacer" />
-      <button v-if="canReadHealth" type="button" class="tool-button" @click="downloadGrafana">
-        下载 Grafana 看板
-      </button>
-      <button type="button" class="tool-button" :disabled="loading" @click="reload()">刷新</button>
+      <div>
+        <h2 class="page-title">系统运维</h2>
+        <p class="page-subtitle">
+          网关状态每 30 秒自动刷新（离线 90 秒内可见），并汇总数据质量与服务健康
+        </p>
+      </div>
+      <div class="toolbar">
+        <el-button v-if="canReadHealth" @click="downloadGrafana">下载 Grafana 看板</el-button>
+        <el-button :disabled="loading" @click="reload()">刷新</el-button>
+      </div>
     </header>
 
-    <p v-if="errorMessage != null" class="page-error" role="alert">{{ errorMessage }}</p>
-    <p v-if="notice != null" class="page-notice" role="status">{{ notice }}</p>
+    <el-alert
+      v-if="errorMessage != null"
+      :title="errorMessage"
+      type="error"
+      :closable="false"
+      show-icon
+    />
+    <el-alert v-if="notice != null" :title="notice" type="success" :closable="false" show-icon />
 
-    <section v-if="canReadQuality" class="stats">
-      <div class="stat-card">
-        <span class="stat-label">网关在线率</span>
-        <span class="stat-value">{{ percent(quality?.onlineRate) }}</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">统计点数</span>
-        <span class="stat-value">{{ quality?.totalPoints ?? 0 }}</span>
-      </div>
-      <div class="stat-card warn">
-        <span class="stat-label">超时点数</span>
-        <span class="stat-value">{{ quality?.stalePoints ?? 0 }}</span>
-      </div>
-      <div class="stat-card danger">
-        <span class="stat-label">通讯失败点数</span>
-        <span class="stat-value">{{ quality?.commFailPoints ?? 0 }}</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">越限点数</span>
-        <span class="stat-value">{{ quality?.outOfRangePoints ?? 0 }}</span>
-      </div>
-    </section>
+    <ul v-if="canReadQuality" class="stat-grid">
+      <li class="stat-card">
+        <div class="stat-label">网关在线率</div>
+        <div class="stat-value">{{ percent(quality?.onlineRate) }}</div>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">统计点数</div>
+        <div class="stat-value">{{ quality?.totalPoints ?? 0 }}</div>
+      </li>
+      <li class="stat-card warn">
+        <div class="stat-label">超时点数</div>
+        <div class="stat-value">{{ quality?.stalePoints ?? 0 }}</div>
+      </li>
+      <li class="stat-card danger">
+        <div class="stat-label">通讯失败点数</div>
+        <div class="stat-value">{{ quality?.commFailPoints ?? 0 }}</div>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">越限点数</div>
+        <div class="stat-value">{{ quality?.outOfRangePoints ?? 0 }}</div>
+      </li>
+    </ul>
 
     <section v-if="canReadGateway" class="panel">
-      <h3 class="panel-title">网关状态</h3>
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>网关</th>
-            <th>状态</th>
-            <th>配置版本</th>
-            <th>时钟偏差</th>
-            <th>积压</th>
-            <th>通道状态</th>
-            <th>最近心跳</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="gateway in gateways" :key="gateway.gatewayId">
-            <td>
-              <span class="gateway-name">{{ gateway.name }}</span>
-              <span class="gateway-code">{{ gateway.code }}</span>
-            </td>
-            <td>
-              <span class="tag" :class="gateway.online ? 'ok' : 'offline'">
-                {{ gateway.online ? '在线' : '离线' }}
+      <header class="panel-head">
+        <h3 class="panel-title">网关状态</h3>
+        <span class="panel-hint">{{ gateways.length }} 台网关</span>
+      </header>
+      <div class="panel-body">
+        <el-table
+          v-loading="loading"
+          :data="gateways"
+          size="small"
+          border
+          empty-text="暂无网关"
+        >
+          <el-table-column label="网关" min-width="150">
+            <template #default="{ row }">
+              <span class="gateway-name">{{ row.name }}</span>
+              <span class="gateway-code mono">{{ row.code }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="80">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.online ? 'success' : 'danger'">
+                {{ row.online ? '在线' : '离线' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="配置版本" width="110">
+            <template #default="{ row }">
+              <span class="mono">
+                {{ row.appliedConfigVersion ?? '—' }} / {{ row.configVersion ?? '—' }}
               </span>
-            </td>
-            <td class="mono">
-              {{ gateway.appliedConfigVersion ?? '—' }} / {{ gateway.configVersion ?? '—' }}
-            </td>
-            <td class="mono" :class="{ dangerText: clockAbnormal(gateway) }">
-              {{ gateway.clockOffsetMs == null ? '—' : `${gateway.clockOffsetMs} ms` }}
-            </td>
-            <td class="mono">{{ gateway.backlog ?? 0 }}</td>
-            <td>
-              <span v-if="gateway.channels.length === 0" class="muted">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="时钟偏差" width="110">
+            <template #default="{ row }">
+              <span class="mono" :class="{ dangerText: clockAbnormal(row) }">
+                {{ row.clockOffsetMs == null ? '—' : `${row.clockOffsetMs} ms` }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column label="积压" width="80">
+            <template #default="{ row }">
+              <span class="mono">{{ row.backlog ?? 0 }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="通道状态" min-width="220">
+            <template #default="{ row }">
+              <span v-if="row.channels.length === 0" class="empty-inline">—</span>
               <span
-                v-for="channel in gateway.channels"
+                v-for="channel in row.channels"
                 :key="String(channel.id)"
                 class="channel-chip"
                 :class="{ failed: String(channel.state) !== 'OK' }"
@@ -79,93 +102,103 @@
                 #{{ channel.id }} {{ channel.state }}
                 <template v-if="channel.devFail != null">· 失败 {{ channel.devFail }}</template>
               </span>
-            </td>
-            <td class="mono">{{ formatTime(gateway.lastSeenAt) }}</td>
-          </tr>
-          <tr v-if="gateways.length === 0">
-            <td colspan="7" class="empty">暂无网关</td>
-          </tr>
-        </tbody>
-      </table>
+            </template>
+          </el-table-column>
+          <el-table-column label="最近心跳" width="180">
+            <template #default="{ row }">
+              <span class="mono">{{ formatTime(row.lastSeenAt) }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </section>
 
     <section v-if="canReadHealth" class="panel">
-      <h3 class="panel-title">服务健康</h3>
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>服务</th>
-            <th>状态</th>
-            <th>版本</th>
-            <th>检查时间</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="service in services" :key="service.service">
-            <td>{{ service.service }}</td>
-            <td>
-              <span class="tag" :class="healthClass(service.status)">{{ service.status }}</span>
-            </td>
-            <td>{{ service.version ?? '—' }}</td>
-            <td class="mono">{{ formatTime(service.checkedAt) }}</td>
-          </tr>
-          <tr v-if="services.length === 0">
-            <td colspan="4" class="empty">暂无健康数据</td>
-          </tr>
-        </tbody>
-      </table>
+      <header class="panel-head">
+        <h3 class="panel-title">服务健康</h3>
+        <span class="panel-hint">{{ services.length }} 个服务</span>
+      </header>
+      <div class="panel-body">
+        <el-table :data="services" size="small" border empty-text="暂无健康数据">
+          <el-table-column prop="service" label="服务" min-width="160" />
+          <el-table-column label="状态" width="110">
+            <template #default="{ row }">
+              <el-tag
+                size="small"
+                :type="
+                  row.status === 'UP'
+                    ? 'success'
+                    : row.status === 'DEGRADED'
+                      ? 'warning'
+                      : 'danger'
+                "
+              >
+                {{ row.status }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="版本" width="140">
+            <template #default="{ row }">{{ row.version ?? '—' }}</template>
+          </el-table-column>
+          <el-table-column label="检查时间" width="180">
+            <template #default="{ row }">
+              <span class="mono">{{ formatTime(row.checkedAt) }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </section>
 
     <section class="panel">
-      <div class="panel-head">
+      <header class="panel-head">
         <h3 class="panel-title">设备发现采纳</h3>
-        <button type="button" class="tool-button" @click="loadDiscovery">刷新结果</button>
+        <el-button @click="loadDiscovery">刷新结果</el-button>
+      </header>
+      <div class="panel-body">
+        <el-form label-width="88px" class="adopt-form">
+          <el-form-item label="目标通道 ID">
+            <el-input v-model.trim="channelId" placeholder="channelId" />
+          </el-form-item>
+          <el-form-item class="adopt-action">
+            <el-button type="primary" :loading="adopting" @click="adopt">
+              采纳选中（{{ selectedResultIds.length }}）
+            </el-button>
+          </el-form-item>
+        </el-form>
+
+        <el-table :data="discoveryResults" size="small" border empty-text="暂无发现结果">
+          <el-table-column width="46">
+            <template #default="{ row }">
+              <el-checkbox v-model="selectedResultIds" :value="row.id" :disabled="row.adopted" />
+            </template>
+          </el-table-column>
+          <el-table-column label="设备实例" width="110">
+            <template #default="{ row }">
+              <span class="mono">{{ row.deviceInstance }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="设备名称" min-width="160">
+            <template #default="{ row }">{{ row.deviceName ?? '—' }}</template>
+          </el-table-column>
+          <el-table-column label="对象数" width="90">
+            <template #default="{ row }">
+              <span class="mono">{{ row.objects?.length ?? 0 }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="发现时间" width="180">
+            <template #default="{ row }">
+              <span class="mono">{{ formatTime(row.discoveredAt) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.adopted ? 'success' : 'info'">
+                {{ row.adopted ? '已采纳' : '待采纳' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
       </div>
-      <div class="adopt-row">
-        <label class="field">
-          <span>目标通道 ID</span>
-          <input v-model.trim="channelId" type="text" placeholder="channelId" />
-        </label>
-        <button type="button" class="primary" :disabled="adopting" @click="adopt">
-          采纳选中（{{ selectedResultIds.length }}）
-        </button>
-      </div>
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th />
-            <th>设备实例</th>
-            <th>设备名称</th>
-            <th>对象数</th>
-            <th>发现时间</th>
-            <th>状态</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="result in discoveryResults" :key="result.id">
-            <td>
-              <input
-                v-model="selectedResultIds"
-                type="checkbox"
-                :value="result.id"
-                :disabled="result.adopted"
-              />
-            </td>
-            <td class="mono">{{ result.deviceInstance }}</td>
-            <td>{{ result.deviceName ?? '—' }}</td>
-            <td class="mono">{{ result.objects?.length ?? 0 }}</td>
-            <td class="mono">{{ formatTime(result.discoveredAt) }}</td>
-            <td>
-              <span class="tag" :class="result.adopted ? 'ok' : 'muted'">
-                {{ result.adopted ? '已采纳' : '待采纳' }}
-              </span>
-            </td>
-          </tr>
-          <tr v-if="discoveryResults.length === 0">
-            <td colspan="6" class="empty">暂无发现结果</td>
-          </tr>
-        </tbody>
-      </table>
     </section>
   </section>
 </template>
@@ -317,13 +350,6 @@ function clockAbnormal(gateway: GatewayStatus): boolean {
   return gateway.clockOffsetMs != null && Math.abs(gateway.clockOffsetMs) > 2000
 }
 
-function healthClass(status: ServiceHealth['status']): string {
-  if (status === 'UP') {
-    return 'ok'
-  }
-  return status === 'DEGRADED' ? 'warn' : 'offline'
-}
-
 function formatTime(value: string | undefined | null): string {
   if (value == null) {
     return '—'
@@ -338,101 +364,12 @@ function toMessage(error: unknown): string {
 </script>
 
 <style scoped>
-.ops-page {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.page-head,
-.panel-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.page-title,
-.panel-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.panel-title {
-  font-size: 13px;
-}
-
-.spacer {
-  flex: 1;
-}
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(120px, 1fr));
-  gap: 10px;
-}
-
-.stat-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px;
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
-}
-
-.stat-label {
-  color: var(--bms-text-secondary);
-  font-size: 11px;
-}
-
-.stat-value {
-  font-size: 20px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 .stat-card.warn .stat-value {
-  color: #b45309;
+  color: var(--bms-warning);
 }
 
 .stat-card.danger .stat-value {
-  color: #b91c1c;
-}
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
-}
-
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.data-table th,
-.data-table td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--bms-border);
-  text-align: left;
-  vertical-align: top;
-}
-
-.data-table th {
-  color: var(--bms-text-secondary);
-  font-weight: 500;
-}
-
-.mono {
-  font-variant-numeric: tabular-nums;
+  color: var(--bms-danger);
 }
 
 .gateway-name {
@@ -441,7 +378,7 @@ function toMessage(error: unknown): string {
 }
 
 .gateway-code {
-  color: var(--bms-text-secondary);
+  display: block;
   font-size: 11px;
 }
 
@@ -449,136 +386,35 @@ function toMessage(error: unknown): string {
   display: inline-block;
   margin: 0 4px 4px 0;
   padding: 1px 6px;
-  border-radius: 3px;
-  background: #f1f5f9;
+  border-radius: var(--bms-radius-sm);
+  background: var(--bms-bg-muted);
   color: var(--bms-text-secondary);
   font-size: 11px;
 }
 
 .channel-chip.failed {
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.tag {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #f1f5f9;
-  color: var(--bms-text-secondary);
-  font-size: 11px;
-}
-
-.tag.ok {
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-.tag.warn {
-  background: #fffbeb;
-  color: #b45309;
-}
-
-.tag.offline {
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.tag.muted {
-  background: #f1f5f9;
-  color: var(--bms-text-secondary);
+  background: var(--bms-danger-soft);
+  color: var(--bms-danger);
 }
 
 .dangerText {
-  color: #b91c1c;
+  color: var(--bms-danger);
 }
 
-.muted {
-  color: var(--bms-text-secondary);
+.adopt-form {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) auto;
+  gap: 0 12px;
+  align-items: start;
 }
 
-.adopt-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+.adopt-action {
+  margin-bottom: 18px;
 }
 
-.field {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.field input {
-  width: 180px;
-  padding: 4px 6px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 12px;
-}
-
-.tool-button,
-.primary {
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.primary {
-  border-color: #2563eb;
-  background: #2563eb;
-  color: #ffffff;
-}
-
-.primary:disabled,
-.tool-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.empty {
-  color: var(--bms-text-secondary);
-  text-align: center;
-}
-
-.hint {
-  margin: 0;
-  color: var(--bms-text-secondary);
-  font-size: 11px;
-}
-
-.page-error,
-.page-notice {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-size: 13px;
-}
-
-.page-error {
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.page-notice {
-  border: 1px solid #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-@media (max-width: 1100px) {
-  .stats {
-    grid-template-columns: repeat(2, minmax(120px, 1fr));
+@media (max-width: 900px) {
+  .adopt-form {
+    grid-template-columns: 1fr;
   }
 }
 </style>

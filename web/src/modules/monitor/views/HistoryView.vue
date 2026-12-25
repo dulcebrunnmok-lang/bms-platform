@@ -1,78 +1,114 @@
 <template>
-  <section class="history-view">
+  <section class="page">
     <header class="page-head">
-      <h2 class="page-title">历史曲线</h2>
-      <span class="panel-hint">最多同时叠加 50 个点位</span>
+      <div>
+        <h2 class="page-title">历史曲线</h2>
+        <p class="page-subtitle">按空间选取点位叠加查询历史趋势，一次最多 50 个点位</p>
+      </div>
+      <div class="toolbar">
+        <el-button @click="loadTree">刷新</el-button>
+      </div>
     </header>
 
     <div class="history-grid">
       <aside class="panel picker-panel">
-        <h3 class="panel-title">空间与点位</h3>
-        <ul v-if="tree.length > 0" class="space-tree">
-          <SpaceTreeNode
-            v-for="node in tree"
-            :key="node.id"
-            :node="node"
-            :selected-id="selectedSpaceId"
-            :depth="0"
-            @select="selectSpace"
-          />
-        </ul>
-        <p v-else class="empty">暂无空间</p>
+        <header class="panel-head">
+          <h3 class="panel-title">空间与点位</h3>
+          <span class="panel-hint">已选 {{ selectedPointIds.length }} / 50</span>
+        </header>
+        <div class="panel-body picker-body">
+          <ul v-if="tree.length > 0" class="space-tree">
+            <SpaceTreeNode
+              v-for="node in tree"
+              :key="node.id"
+              :node="node"
+              :selected-id="selectedSpaceId"
+              :depth="0"
+              @select="selectSpace"
+            />
+          </ul>
+          <p v-else class="empty">暂无空间</p>
 
-        <input v-model.trim="keyword" class="point-search" type="search" placeholder="搜索点位" />
-        <ul class="point-list">
-          <li v-for="point in filteredPoints" :key="point.id">
-            <label class="point-option">
-              <input
-                type="checkbox"
-                :checked="selectedPointIds.includes(point.id)"
+          <el-input v-model.trim="keyword" placeholder="搜索点位名称或编码" clearable />
+          <ul class="point-list">
+            <li v-for="point in filteredPoints" :key="point.id">
+              <el-checkbox
+                class="point-option"
+                :model-value="selectedPointIds.includes(point.id)"
                 @change="togglePoint(point.id)"
-              />
-              <span class="point-name">{{ point.name }}</span>
-              <span class="point-code">{{ point.code }}</span>
-            </label>
-          </li>
-          <li v-if="filteredPoints.length === 0" class="empty">暂无可选点位</li>
-        </ul>
+              >
+                <span class="point-line">
+                  <span class="point-name">{{ point.name }}</span>
+                  <span class="hint">{{ point.code }}</span>
+                </span>
+              </el-checkbox>
+            </li>
+            <li v-if="filteredPoints.length === 0" class="empty">暂无可选点位</li>
+          </ul>
+        </div>
       </aside>
 
-      <section class="panel chart-panel">
-        <div class="toolbar">
-          <div class="range-buttons">
-            <button
-              v-for="option in TIME_RANGE_OPTIONS"
-              :key="option.key"
-              type="button"
-              class="range-button"
-              :class="{ active: rangeKey === option.key }"
-              @click="changeRange(option.key)"
-            >
-              {{ option.label }}
-            </button>
+      <div class="chart-column">
+        <section class="panel">
+          <div class="panel-body">
+            <div class="filter-bar">
+              <el-button-group>
+                <el-button
+                  v-for="option in TIME_RANGE_OPTIONS"
+                  :key="option.key"
+                  size="small"
+                  :type="rangeKey === option.key ? 'primary' : 'default'"
+                  @click="changeRange(option.key)"
+                >
+                  {{ option.label }}
+                </el-button>
+              </el-button-group>
+              <span class="filter-item">精度</span>
+              <el-select v-model="resolution" size="small" style="width: 110px">
+                <el-option v-for="value in resolutions" :key="value" :label="value" :value="value" />
+              </el-select>
+              <span class="filter-item">聚合</span>
+              <el-select v-model="agg" size="small" style="width: 110px">
+                <el-option v-for="value in aggregations" :key="value" :label="value" :value="value" />
+              </el-select>
+              <span v-if="result != null" class="hint">实际精度 {{ result.resolution }}</span>
+              <span class="spacer" />
+              <el-button
+                type="primary"
+                :loading="loading"
+                :disabled="selectedPointIds.length === 0"
+                @click="runQuery"
+              >
+                查询
+              </el-button>
+            </div>
           </div>
-          <label class="control">
-            <span>精度</span>
-            <select v-model="resolution">
-              <option v-for="value in resolutions" :key="value" :value="value">{{ value }}</option>
-            </select>
-          </label>
-          <label class="control">
-            <span>聚合</span>
-            <select v-model="agg">
-              <option v-for="value in aggregations" :key="value" :value="value">{{ value }}</option>
-            </select>
-          </label>
-          <button class="query-button" type="button" :disabled="loading" @click="runQuery">
-            {{ loading ? '查询中…' : '查询' }}
-          </button>
-          <span v-if="result != null" class="panel-hint">实际精度 {{ result.resolution }}</span>
-        </div>
+        </section>
 
-        <p v-if="errorMessage != null" class="page-error" role="alert">{{ errorMessage }}</p>
-        <div ref="chartEl" class="chart"></div>
-        <p v-if="result == null" class="chart-empty">选择点位后点击“查询”查看历史曲线</p>
-      </section>
+        <section class="panel">
+          <header class="panel-head">
+            <h3 class="panel-title">历史曲线</h3>
+            <div class="panel-toolbar">
+              <span class="hint">{{ selectedPointIds.length }} 个点位</span>
+            </div>
+          </header>
+          <div class="panel-body chart-body">
+            <el-alert
+              v-if="errorMessage != null"
+              :title="errorMessage"
+              type="error"
+              :closable="false"
+              show-icon
+            />
+            <div v-show="result != null" ref="chartEl" class="chart-box chart"></div>
+            <el-empty
+              v-if="result == null"
+              :image-size="72"
+              description="选择左侧点位后点击“查询”查看历史曲线"
+            />
+          </div>
+        </section>
+      </div>
     </div>
   </section>
 </template>
@@ -286,193 +322,85 @@ function toMessage(error: unknown): string {
 </script>
 
 <style scoped>
-.history-view {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.page-head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.page-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
 .history-grid {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
 }
 
-.panel {
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
-  padding: 12px;
+.picker-panel {
+  min-height: 520px;
 }
 
-.panel-title {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.panel-hint {
-  font-size: 12px;
-  color: var(--bms-text-secondary);
+.picker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .space-tree {
-  margin: 0 0 8px;
+  margin: 0;
   padding: 0;
   list-style: none;
   max-height: 220px;
   overflow: auto;
 }
 
-.point-search {
-  width: 100%;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  font-size: 13px;
-  margin-bottom: 8px;
-}
-
 .point-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 300px;
+  max-height: 320px;
   overflow: auto;
 }
 
 .point-option {
   display: flex;
+  width: 100%;
+}
+
+.point-line {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 2px;
-  font-size: 13px;
-  cursor: pointer;
+  gap: 8px;
+  max-width: 100%;
 }
 
 .point-name {
-  flex: 1;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.point-code {
-  font-size: 11px;
-  color: var(--bms-text-secondary);
-}
-
-.chart-panel {
+.chart-column {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 16px;
+  min-width: 0;
 }
 
-.toolbar {
+.chart-body {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.range-buttons {
-  display: inline-flex;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  overflow: hidden;
+.chart-body .chart {
+  height: 480px;
 }
 
-.range-button {
-  padding: 5px 10px;
-  border: none;
-  background: var(--bms-bg);
-  color: var(--bms-text-secondary);
-  font-size: 12px;
-  cursor: pointer;
-}
+@media (max-width: 1080px) {
+  .history-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 
-.range-button + .range-button {
-  border-left: 1px solid var(--bms-border);
-}
-
-.range-button.active {
-  background: #eff6ff;
-  color: #1d4ed8;
-}
-
-.control {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.control select {
-  height: 28px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  font-size: 12px;
-}
-
-.query-button {
-  height: 28px;
-  padding: 0 14px;
-  border: none;
-  border-radius: 4px;
-  background: #2563eb;
-  color: #ffffff;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.query-button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.page-error {
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid #fecaca;
-  border-radius: 4px;
-  background: #fef2f2;
-  color: #b91c1c;
-  font-size: 13px;
-}
-
-.chart {
-  width: 100%;
-  height: 520px;
-}
-
-.chart-empty {
-  margin: 0;
-  text-align: center;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.empty {
-  padding: 8px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
+  .space-tree,
+  .point-list {
+    max-height: 240px;
+  }
 }
 </style>

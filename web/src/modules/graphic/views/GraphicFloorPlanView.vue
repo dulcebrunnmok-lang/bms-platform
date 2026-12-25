@@ -1,139 +1,336 @@
 <template>
-  <section class="floor-plan">
+  <section class="page">
     <header class="page-head">
-      <RouterLink class="back" :to="{ name: 'graphics' }">← 返回</RouterLink>
-      <h2 class="page-title">{{ graphic?.name ?? '楼层平面图' }}</h2>
-      <span v-if="publishedVersion > 0" class="badge">已发布 v{{ publishedVersion }}</span>
-      <span v-if="dirty && mode === 'edit'" class="dirty">未保存</span>
-      <span class="spacer" />
-      <div v-if="canWrite" class="mode-switch">
-        <button
-          type="button"
-          :class="{ active: mode === 'view' }"
-          @click="switchMode('view')"
-        >
-          预览
-        </button>
-        <button
-          type="button"
-          :class="{ active: mode === 'edit' }"
-          @click="switchMode('edit')"
-        >
-          编辑
-        </button>
+      <div class="head-main">
+        <RouterLink class="back" :to="{ name: 'graphics' }">← 返回</RouterLink>
+        <div class="head-text">
+          <h2 class="page-title">{{ graphic?.name ?? '楼层平面图' }}</h2>
+          <p class="page-subtitle">维护区域热力着色、设备与传感器标记，发布后供运行态查看</p>
+        </div>
+        <el-tag v-if="publishedVersion > 0" size="small" type="success">
+          已发布 v{{ publishedVersion }}
+        </el-tag>
+        <el-tag v-if="dirty && mode === 'edit'" size="small" type="warning">未保存</el-tag>
       </div>
-      <ConnectionStatus />
+      <div class="toolbar">
+        <div v-if="canWrite" class="mode-switch">
+          <el-button
+            size="small"
+            :type="mode === 'view' ? 'primary' : 'default'"
+            @click="switchMode('view')"
+          >
+            预览
+          </el-button>
+          <el-button
+            size="small"
+            :type="mode === 'edit' ? 'primary' : 'default'"
+            @click="switchMode('edit')"
+          >
+            编辑
+          </el-button>
+        </div>
+        <ConnectionStatus />
+      </div>
     </header>
 
-    <p v-if="realtime.isCommunicationLost" class="comm-lost" role="status">
-      通讯中断：热力着色暂停更新，恢复连接后自动刷新。
-    </p>
-    <p v-if="errorMessage != null" class="page-error" role="alert">{{ errorMessage }}</p>
-    <p v-if="notice != null" class="page-notice" role="status">{{ notice }}</p>
+    <el-alert
+      v-if="realtime.isCommunicationLost"
+      title="通讯中断"
+      description="热力着色暂停更新，恢复连接后自动刷新。"
+      type="warning"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="errorMessage != null"
+      :title="errorMessage"
+      type="error"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="notice != null"
+      :title="notice"
+      type="success"
+      :closable="false"
+      show-icon
+    />
 
-    <p v-if="loading" class="placeholder">平面图加载中…</p>
+    <div
+      v-if="loading"
+      v-loading="true"
+      element-loading-text="平面图加载中…"
+      class="panel plan-loading"
+    />
 
     <template v-else>
-      <div class="plan-toolbar">
-        <template v-if="mode === 'edit'">
-          <label class="tool-button file-button">
-            {{ uploading ? '上传中…' : '上传平面图' }}
-            <input type="file" accept="image/*" :disabled="uploading" @change="onFileChange" />
-          </label>
-          <span class="divider" />
-          <button
-            type="button"
-            class="tool-button"
-            :class="{ active: tool === 'select' }"
-            @click="tool = 'select'"
-          >
-            选择
-          </button>
-          <button
-            type="button"
-            class="tool-button"
-            :class="{ active: tool === 'polygon' }"
-            @click="startPolygon"
-          >
-            绘制区域
-          </button>
-          <button
-            type="button"
-            class="tool-button"
-            :class="{ active: tool === 'equip' }"
-            @click="startPlace('equip')"
-          >
-            放置设备
-          </button>
-          <button
-            type="button"
-            class="tool-button"
-            :class="{ active: tool === 'sensor' }"
-            @click="startPlace('sensor')"
-          >
-            放置传感器
-          </button>
-          <template v-if="tool === 'polygon'">
-            <button
-              type="button"
-              class="tool-button"
-              :disabled="draftPoints.length < 3"
-              @click="finishPolygon"
+      <div class="panel">
+        <div class="plan-toolbar">
+          <template v-if="mode === 'edit'">
+            <label class="file-button">
+              {{ uploading ? '上传中…' : '上传平面图' }}
+              <input type="file" accept="image/*" :disabled="uploading" @change="onFileChange" />
+            </label>
+            <span class="divider" />
+            <el-button
+              size="small"
+              :type="tool === 'select' ? 'primary' : 'default'"
+              @click="tool = 'select'"
             >
-              完成区域（{{ draftPoints.length }} 点）
-            </button>
-            <button type="button" class="tool-button" @click="cancelPolygon">取消</button>
+              选择
+            </el-button>
+            <el-button
+              size="small"
+              :type="tool === 'polygon' ? 'primary' : 'default'"
+              @click="startPolygon"
+            >
+              绘制区域
+            </el-button>
+            <el-button
+              size="small"
+              :type="tool === 'equip' ? 'primary' : 'default'"
+              @click="startPlace('equip')"
+            >
+              放置设备
+            </el-button>
+            <el-button
+              size="small"
+              :type="tool === 'sensor' ? 'primary' : 'default'"
+              @click="startPlace('sensor')"
+            >
+              放置传感器
+            </el-button>
+            <template v-if="tool === 'polygon'">
+              <el-button size="small" :disabled="draftPoints.length < 3" @click="finishPolygon">
+                完成区域（{{ draftPoints.length }} 点）
+              </el-button>
+              <el-button size="small" @click="cancelPolygon">取消</el-button>
+            </template>
+            <span class="divider" />
+            <el-button size="small" :loading="saving" @click="save()">
+              {{ saving ? '保存中…' : '保存草稿' }}
+            </el-button>
+            <el-button size="small" type="primary" :loading="publishing" @click="publish()">
+              {{ publishing ? '发布中…' : '发布' }}
+            </el-button>
           </template>
-          <span class="divider" />
-          <button type="button" class="tool-button" :disabled="saving" @click="save()">
-            {{ saving ? '保存中…' : '保存草稿' }}
-          </button>
-          <button
-            type="button"
-            class="tool-button primary"
-            :disabled="publishing"
-            @click="publish()"
-          >
-            {{ publishing ? '发布中…' : '发布' }}
-          </button>
-        </template>
-        <template v-else>
-          <span class="hint">只读预览：热力层随实时值更新</span>
-          <RouterLink
-            v-if="publishedVersion > 0"
-            class="link"
-            :to="{ name: 'graphic-runtime', params: { id: graphicId } }"
-          >
-            通用运行态
-          </RouterLink>
-        </template>
+          <template v-else>
+            <span class="hint">只读预览：热力层随实时值更新</span>
+            <span class="spacer" />
+            <RouterLink
+              v-if="publishedVersion > 0"
+              class="text-link"
+              :to="{ name: 'graphic-runtime', params: { id: graphicId } }"
+            >
+              通用运行态
+            </RouterLink>
+          </template>
+        </div>
       </div>
 
-      <div v-if="mode === 'edit' && tool === 'equip'" class="picker-bar">
-        <label class="field">
-          <span>设备</span>
-          <select v-model="placeEquipId">
-            <option v-for="equipment in equipments" :key="equipment.id" :value="equipment.id">
-              {{ equipment.name }}（{{ equipment.equipType }}）
-            </option>
-          </select>
-        </label>
-        <span class="hint">选择设备后点击平面图放置标记</span>
+      <div v-if="mode === 'edit' && tool === 'equip'" class="panel">
+        <div class="panel-body filter-bar">
+          <span class="filter-item">设备</span>
+          <el-select v-model="placeEquipId" placeholder="选择设备" style="width: 260px">
+            <el-option
+              v-for="equipment in equipments"
+              :key="equipment.id"
+              :label="`${equipment.name}（${equipment.equipType}）`"
+              :value="equipment.id"
+            />
+          </el-select>
+          <span class="hint">选择设备后点击平面图放置标记</span>
+        </div>
       </div>
 
-      <div v-if="mode === 'edit' && tool === 'sensor'" class="picker-bar">
-        <label class="field">
-          <span>点位</span>
-          <select v-model="placePointId">
-            <option v-for="point in points" :key="point.id" :value="point.id">
-              {{ point.code }} · {{ point.name }}
-            </option>
-          </select>
-        </label>
-        <span class="hint">选择点位后点击平面图放置传感器标记</span>
+      <div v-if="mode === 'edit' && tool === 'sensor'" class="panel">
+        <div class="panel-body filter-bar">
+          <span class="filter-item">点位</span>
+          <el-select v-model="placePointId" placeholder="选择点位" style="width: 260px">
+            <el-option
+              v-for="point in points"
+              :key="point.id"
+              :label="`${point.code} · ${point.name}`"
+              :value="point.id"
+            />
+          </el-select>
+          <span class="hint">选择点位后点击平面图放置传感器标记</span>
+        </div>
       </div>
 
       <div class="plan-body">
+        <aside class="plan-side">
+          <section v-if="mode === 'edit' && selectedPolygon != null" class="panel">
+            <div class="panel-head">
+              <h3 class="panel-title">区域属性</h3>
+            </div>
+            <div class="panel-body prop-form">
+              <label class="prop-row">
+                <span>名称</span>
+                <input
+                  class="prop-input"
+                  type="text"
+                  :value="selectedPolygon.name"
+                  @change="onPolygonName"
+                />
+              </label>
+              <label class="prop-row">
+                <span>温度点位</span>
+                <select
+                  class="prop-input"
+                  :value="selectedPolygon.pointId ?? ''"
+                  @change="onPolygonPoint"
+                >
+                  <option value="">不绑定</option>
+                  <option v-for="point in points" :key="point.id" :value="point.id">
+                    {{ point.code }} · {{ point.name }}
+                  </option>
+                </select>
+              </label>
+              <div class="prop-pair">
+                <label class="prop-row">
+                  <span>下限</span>
+                  <input
+                    class="prop-input"
+                    type="number"
+                    :value="selectedPolygon.min"
+                    @change="onPolygonMin"
+                  />
+                </label>
+                <label class="prop-row">
+                  <span>上限</span>
+                  <input
+                    class="prop-input"
+                    type="number"
+                    :value="selectedPolygon.max"
+                    @change="onPolygonMax"
+                  />
+                </label>
+              </div>
+              <label class="prop-row">
+                <span>所属空间</span>
+                <select
+                  class="prop-input"
+                  :value="selectedPolygon.spaceId ?? ''"
+                  @change="onPolygonSpace"
+                >
+                  <option value="">不关联</option>
+                  <option v-for="space in spaces" :key="space.id" :value="space.id">
+                    {{ space.name }}
+                  </option>
+                </select>
+              </label>
+              <p class="hint">当前值：{{ selectedPolygonValue }}</p>
+              <el-button type="danger" plain size="small" @click="removeSelected">
+                删除区域
+              </el-button>
+            </div>
+          </section>
+
+          <section v-else-if="mode === 'edit' && selectedMarker != null" class="panel">
+            <div class="panel-head">
+              <h3 class="panel-title">标记属性</h3>
+            </div>
+            <div class="panel-body prop-form">
+              <label class="prop-row">
+                <span>名称</span>
+                <input
+                  class="prop-input"
+                  type="text"
+                  :value="selectedMarker.label"
+                  @change="onMarkerLabel"
+                />
+              </label>
+              <label class="prop-row">
+                <span>监测点位</span>
+                <select
+                  class="prop-input"
+                  :value="selectedMarker.pointId ?? ''"
+                  @change="onMarkerPoint"
+                >
+                  <option value="">不绑定</option>
+                  <option v-for="point in points" :key="point.id" :value="point.id">
+                    {{ point.code }} · {{ point.name }}
+                  </option>
+                </select>
+              </label>
+              <p class="hint">来源：{{ markerSource }}</p>
+              <p class="hint">当前值：{{ selectedMarkerValue }}</p>
+              <el-button type="danger" plain size="small" @click="removeSelected">
+                删除标记
+              </el-button>
+            </div>
+          </section>
+
+          <section v-else-if="mode === 'edit'" class="panel">
+            <div class="panel-head">
+              <h3 class="panel-title">画布</h3>
+            </div>
+            <div class="panel-body prop-form">
+              <p class="hint">上传平面图后按图片尺寸调整画布，也可以手动设置。</p>
+              <div class="prop-pair">
+                <label class="prop-row">
+                  <span>宽</span>
+                  <input
+                    class="prop-input"
+                    type="number"
+                    :value="model.width"
+                    @change="onWidth"
+                  />
+                </label>
+                <label class="prop-row">
+                  <span>高</span>
+                  <input
+                    class="prop-input"
+                    type="number"
+                    :value="model.height"
+                    @change="onHeight"
+                  />
+                </label>
+              </div>
+              <p class="hint">
+                共 {{ model.polygons.length }} 个区域、{{ model.markers.length }} 个标记。
+              </p>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <h3 class="panel-title">热力着色</h3>
+            </div>
+            <div class="panel-body prop-form">
+              <div class="legend-bar" />
+              <div class="legend-labels">
+                <span>{{ legendMin }} °C</span>
+                <span>{{ legendMax }} °C</span>
+              </div>
+              <p class="hint">区域绑定温度点位后按色标范围着色；灰色表示无数据或通讯中断。</p>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <h3 class="panel-title">区域温度</h3>
+              <span class="hint">{{ model.polygons.length }} 个区域</span>
+            </div>
+            <div class="panel-body">
+              <ul v-if="model.polygons.length > 0" class="zone-list">
+                <li
+                  v-for="polygon in model.polygons"
+                  :key="polygon.id"
+                  :class="{ selected: polygon.id === selectedId }"
+                  @click="onSelect(polygon.id)"
+                >
+                  <span class="swatch" :style="{ background: zoneSwatch(polygon) }" />
+                  <span class="zone-name">{{ polygon.name }}</span>
+                  <span class="zone-value">{{ zoneValue(polygon) }}</span>
+                </li>
+              </ul>
+              <el-empty v-else description="暂无区域" :image-size="56" />
+            </div>
+          </section>
+        </aside>
+
         <div class="plan-stage">
           <FloorPlanCanvas
             :model="model"
@@ -151,111 +348,6 @@
             @marker-move-end="dirty = true"
           />
         </div>
-
-        <aside class="plan-side">
-          <section v-if="mode === 'edit' && selectedPolygon != null" class="panel">
-            <h3 class="panel-title">区域属性</h3>
-            <label class="field">
-              <span>名称</span>
-              <input type="text" :value="selectedPolygon.name" @change="onPolygonName" />
-            </label>
-            <label class="field">
-              <span>温度点位</span>
-              <select :value="selectedPolygon.pointId ?? ''" @change="onPolygonPoint">
-                <option value="">不绑定</option>
-                <option v-for="point in points" :key="point.id" :value="point.id">
-                  {{ point.code }} · {{ point.name }}
-                </option>
-              </select>
-            </label>
-            <div class="range-row">
-              <label class="field">
-                <span>下限</span>
-                <input type="number" :value="selectedPolygon.min" @change="onPolygonMin" />
-              </label>
-              <label class="field">
-                <span>上限</span>
-                <input type="number" :value="selectedPolygon.max" @change="onPolygonMax" />
-              </label>
-            </div>
-            <label class="field">
-              <span>所属空间</span>
-              <select :value="selectedPolygon.spaceId ?? ''" @change="onPolygonSpace">
-                <option value="">不关联</option>
-                <option v-for="space in spaces" :key="space.id" :value="space.id">
-                  {{ space.name }}
-                </option>
-              </select>
-            </label>
-            <p class="hint">当前值：{{ selectedPolygonValue }}</p>
-            <button type="button" class="danger" @click="removeSelected">删除区域</button>
-          </section>
-
-          <section v-else-if="mode === 'edit' && selectedMarker != null" class="panel">
-            <h3 class="panel-title">标记属性</h3>
-            <label class="field">
-              <span>名称</span>
-              <input type="text" :value="selectedMarker.label" @change="onMarkerLabel" />
-            </label>
-            <label class="field">
-              <span>监测点位</span>
-              <select :value="selectedMarker.pointId ?? ''" @change="onMarkerPoint">
-                <option value="">不绑定</option>
-                <option v-for="point in points" :key="point.id" :value="point.id">
-                  {{ point.code }} · {{ point.name }}
-                </option>
-              </select>
-            </label>
-            <p class="hint">来源：{{ markerSource }}</p>
-            <p class="hint">当前值：{{ selectedMarkerValue }}</p>
-            <button type="button" class="danger" @click="removeSelected">删除标记</button>
-          </section>
-
-          <section v-else-if="mode === 'edit'" class="panel">
-            <h3 class="panel-title">画布</h3>
-            <p class="hint">上传平面图后按图片尺寸调整画布，也可以手动设置。</p>
-            <div class="range-row">
-              <label class="field">
-                <span>宽</span>
-                <input type="number" :value="model.width" @change="onWidth" />
-              </label>
-              <label class="field">
-                <span>高</span>
-                <input type="number" :value="model.height" @change="onHeight" />
-              </label>
-            </div>
-            <p class="hint">
-              共 {{ model.polygons.length }} 个区域、{{ model.markers.length }} 个标记。
-            </p>
-          </section>
-
-          <section class="panel">
-            <h3 class="panel-title">热力着色</h3>
-            <div class="legend-bar" />
-            <div class="legend-labels">
-              <span>{{ legendMin }} °C</span>
-              <span>{{ legendMax }} °C</span>
-            </div>
-            <p class="hint">区域绑定温度点位后按色标范围着色；灰色表示无数据或通讯中断。</p>
-          </section>
-
-          <section class="panel">
-            <h3 class="panel-title">区域温度</h3>
-            <ul class="zone-list">
-              <li
-                v-for="polygon in model.polygons"
-                :key="polygon.id"
-                :class="{ selected: polygon.id === selectedId }"
-                @click="onSelect(polygon.id)"
-              >
-                <span class="swatch" :style="{ background: zoneSwatch(polygon) }" />
-                <span class="zone-name">{{ polygon.name }}</span>
-                <span class="zone-value">{{ zoneValue(polygon) }}</span>
-              </li>
-              <li v-if="model.polygons.length === 0" class="empty">暂无区域</li>
-            </ul>
-          </section>
-        </aside>
       </div>
     </template>
   </section>
@@ -926,159 +1018,67 @@ function toMessage(error: unknown): string {
 </script>
 
 <style scoped>
-.floor-plan {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.page-head {
+.head-main {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
 }
 
-.page-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
+.head-text {
+  min-width: 0;
 }
 
 .back {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--bms-border);
+  border-radius: 999px;
+  background: var(--bms-bg);
   color: var(--bms-text-secondary);
-  font-size: 13px;
+  font-size: 12px;
   text-decoration: none;
 }
 
 .back:hover {
-  color: #2563eb;
-}
-
-.badge {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-size: 12px;
-}
-
-.dirty {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #fef3c7;
-  color: #b45309;
-  font-size: 12px;
-}
-
-.spacer {
-  flex: 1;
+  border-color: var(--bms-border-strong);
+  color: var(--bms-primary);
 }
 
 .mode-switch {
   display: inline-flex;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  overflow: hidden;
 }
 
-.mode-switch button {
-  height: 24px;
-  padding: 0 10px;
-  border: none;
-  background: var(--bms-bg);
-  color: var(--bms-text-secondary);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.mode-switch button.active {
-  background: #2563eb;
-  color: #ffffff;
-}
-
-.comm-lost,
-.page-error,
-.page-notice {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-size: 13px;
-}
-
-.comm-lost {
-  border: 1px solid #d1d5db;
-  background: #f3f4f6;
-  color: var(--bms-text-secondary);
-}
-
-.page-error {
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.page-notice {
-  border: 1px solid #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-.placeholder {
-  margin: 0;
-  padding: 32px 12px;
-  border: 1px dashed var(--bms-border);
-  border-radius: 6px;
-  color: var(--bms-text-secondary);
-  font-size: 13px;
-  text-align: center;
+.plan-loading {
+  height: 320px;
 }
 
 .plan-toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
-}
-
-.tool-button {
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.tool-button:hover:not(:disabled) {
-  border-color: #93c5fd;
-  color: #1d4ed8;
-}
-
-.tool-button:disabled {
-  color: var(--bms-text-secondary);
-  cursor: not-allowed;
-}
-
-.tool-button.active {
-  border-color: #2563eb;
-  background: #eff6ff;
-  color: #1d4ed8;
-}
-
-.tool-button.primary {
-  border-color: #2563eb;
-  background: #2563eb;
-  color: #ffffff;
+  padding: 12px 16px;
 }
 
 .file-button {
   position: relative;
   display: inline-flex;
   align-items: center;
+  height: 24px;
+  padding: 0 11px;
+  border: 1px solid var(--bms-border);
+  border-radius: var(--el-border-radius-base);
+  background: var(--bms-bg);
+  color: var(--bms-text);
+  font-size: 12px;
+  cursor: pointer;
   overflow: hidden;
+}
+
+.file-button:hover {
+  border-color: var(--bms-primary);
+  color: var(--bms-primary);
 }
 
 .file-button input {
@@ -1095,99 +1095,81 @@ function toMessage(error: unknown): string {
   background: var(--bms-border);
 }
 
-.picker-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
+.text-link {
+  color: var(--bms-primary);
+  font-size: 13px;
+}
+
+.text-link:hover {
+  color: var(--bms-primary-hover);
 }
 
 .plan-body {
   display: flex;
-  gap: 10px;
-  min-height: 520px;
-}
-
-.plan-stage {
-  flex: 1;
-  min-width: 0;
-  height: calc(100vh - 240px);
-  min-height: 460px;
+  gap: 16px;
+  align-items: flex-start;
 }
 
 .plan-side {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  width: 280px;
+  gap: 16px;
+  width: 300px;
   flex: none;
-  overflow: auto;
 }
 
-.panel {
+.plan-stage {
+  flex: 1;
+  min-width: 0;
+  height: calc(100vh - 300px);
+  min-height: 460px;
+}
+
+.prop-form {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
+  gap: 10px;
+  align-items: stretch;
 }
 
-.panel-title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.field {
+.prop-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  min-width: 0;
   font-size: 12px;
   color: var(--bms-text-secondary);
 }
 
-.field > span {
-  width: 62px;
+.prop-row > span {
+  width: 64px;
   flex: none;
 }
 
-.field input,
-.field select {
-  flex: 1;
-  min-width: 0;
-  height: 24px;
-  padding: 0 6px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 12px;
-}
-
-.range-row {
+.prop-pair {
   display: flex;
   gap: 8px;
 }
 
-.range-row .field > span {
+.prop-pair .prop-row > span {
   width: 32px;
 }
 
-.danger {
-  align-self: flex-start;
-  height: 24px;
+.prop-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
   padding: 0 8px;
-  border: 1px solid #fecaca;
-  border-radius: 4px;
-  background: #fef2f2;
-  color: #b91c1c;
+  border: 1px solid var(--bms-border);
+  border-radius: var(--bms-radius-sm);
+  background: var(--bms-bg);
+  color: var(--bms-text);
   font-size: 12px;
-  cursor: pointer;
+  outline: none;
+}
+
+.prop-input:focus {
+  border-color: var(--bms-primary);
 }
 
 .legend-bar {
@@ -1212,7 +1194,7 @@ function toMessage(error: unknown): string {
 .zone-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1221,9 +1203,9 @@ function toMessage(error: unknown): string {
 .zone-list li {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-  border-radius: 4px;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--bms-radius-sm);
   font-size: 12px;
   cursor: pointer;
 }
@@ -1251,23 +1233,5 @@ function toMessage(error: unknown): string {
 .zone-value {
   color: var(--bms-text-secondary);
   font-variant-numeric: tabular-nums;
-}
-
-.empty {
-  color: var(--bms-text-secondary);
-  cursor: default;
-}
-
-.hint {
-  margin: 0;
-  color: var(--bms-text-secondary);
-  font-size: 11px;
-  line-height: 1.6;
-}
-
-.link {
-  color: #2563eb;
-  font-size: 13px;
-  text-decoration: none;
 }
 </style>

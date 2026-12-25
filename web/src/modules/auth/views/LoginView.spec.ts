@@ -1,4 +1,5 @@
-import { flushPromises, mount } from '@vue/test-utils'
+﻿import { flushPromises, mount } from '@vue/test-utils'
+import ElementPlus from 'element-plus'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -46,7 +47,7 @@ describe('LoginView', () => {
   it('submit_whenCredentialsValid_shouldLoginAndRedirect', async () => {
     vi.mocked(authApi.login).mockResolvedValue({ accessToken: 'token-1', expiresIn: 1800 })
     vi.mocked(authApi.me).mockResolvedValue(currentUser)
-    const wrapper = mount(LoginView, { global: { plugins: [pinia] } })
+    const wrapper = mount(LoginView, { global: { plugins: [pinia, ElementPlus] } })
 
     await wrapper.find('input[name="username"]').setValue('operator')
     await wrapper.find('input[name="password"]').setValue('secret-123456')
@@ -61,7 +62,7 @@ describe('LoginView', () => {
     vi.mocked(authApi.login).mockRejectedValue(
       new ApiError(401, { detail: '用户名或密码错误' }),
     )
-    const wrapper = mount(LoginView, { global: { plugins: [pinia] } })
+    const wrapper = mount(LoginView, { global: { plugins: [pinia, ElementPlus] } })
 
     await wrapper.find('input[name="username"]').setValue('operator')
     await wrapper.find('input[name="password"]').setValue('wrong-password')
@@ -73,7 +74,7 @@ describe('LoginView', () => {
   })
 
   it('submit_whenFieldsEmpty_shouldNotCallLogin', async () => {
-    const wrapper = mount(LoginView, { global: { plugins: [pinia] } })
+    const wrapper = mount(LoginView, { global: { plugins: [pinia, ElementPlus] } })
 
     await wrapper.find('form').trigger('submit')
     await flushPromises()

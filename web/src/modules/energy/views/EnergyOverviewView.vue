@@ -1,57 +1,80 @@
 <template>
-  <section class="energy-overview">
+  <section class="page">
     <header class="page-head">
-      <h2 class="page-title">能耗总览</h2>
-      <span class="panel-hint">日结算完成后自动更新，所有数据带质量标识</span>
+      <div>
+        <h2 class="page-title">能耗总览</h2>
+        <p class="page-subtitle">日结算完成后自动更新，所有数据带质量标识</p>
+      </div>
+      <div class="toolbar">
+        <el-button :loading="loading" @click="reload">刷新</el-button>
+      </div>
     </header>
 
-    <div class="toolbar">
-      <label class="control">
-        <span>能源类型</span>
-        <select v-model="energyType">
-          <option v-for="option in ENERGY_TYPES" :key="option.value" :value="option.value">
-            {{ option.label }}
-          </option>
-        </select>
-      </label>
-      <label class="control">
-        <span>粒度</span>
-        <select v-model="granularity">
-          <option value="DAY">日</option>
-          <option value="MONTH">月</option>
-        </select>
-      </label>
-      <label class="control">
-        <span>开始</span>
-        <input v-model="fromDate" type="date" />
-      </label>
-      <label class="control">
-        <span>结束</span>
-        <input v-model="toDate" type="date" />
-      </label>
-      <button class="primary" type="button" :disabled="loading" @click="reload">
-        {{ loading ? '加载中…' : '查询' }}
-      </button>
+    <div class="filter-bar">
+      <span class="filter-item">能源类型</span>
+      <el-select v-model="energyType" style="width: 110px">
+        <el-option
+          v-for="option in ENERGY_TYPES"
+          :key="option.value"
+          :label="option.label"
+          :value="option.value"
+        />
+      </el-select>
+      <span class="filter-item">粒度</span>
+      <el-select v-model="granularity" style="width: 90px">
+        <el-option label="日" value="DAY" />
+        <el-option label="月" value="MONTH" />
+      </el-select>
+      <span class="filter-item">开始</span>
+      <el-date-picker
+        v-model="fromDate"
+        type="date"
+        value-format="YYYY-MM-DD"
+        placeholder="开始日期"
+        :clearable="false"
+        style="width: 150px"
+      />
+      <span class="filter-item">结束</span>
+      <el-date-picker
+        v-model="toDate"
+        type="date"
+        value-format="YYYY-MM-DD"
+        placeholder="结束日期"
+        :clearable="false"
+        style="width: 150px"
+      />
+      <el-button type="primary" :loading="loading" @click="reload">查询</el-button>
     </div>
 
-    <p v-if="errorMessage != null" class="page-error" role="alert">{{ errorMessage }}</p>
-    <p v-if="incompleteHint != null" class="quality-banner" role="status">
-      {{ incompleteHint }}
-    </p>
+    <el-alert
+      v-if="errorMessage != null"
+      :title="errorMessage"
+      type="error"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="incompleteHint != null"
+      :title="incompleteHint"
+      type="warning"
+      :closable="false"
+      show-icon
+    />
 
-    <ul class="kpi-grid">
-      <li v-for="item in kpi?.items ?? []" :key="item.code" class="kpi-card">
-        <div class="kpi-head">
-          <span class="kpi-name">{{ item.name }}</span>
+    <ul class="stat-grid">
+      <li v-for="item in kpi?.items ?? []" :key="item.code" class="stat-card">
+        <span class="stat-label">
+          {{ item.name }}
           <QualityTag :quality="item.quality" />
+        </span>
+        <div class="stat-value">
+          {{ formatValue(item.value) }}<span class="stat-unit">{{ item.unit }}</span>
         </div>
-        <div class="kpi-value">
-          {{ formatValue(item.value) }}
-          <span class="kpi-unit">{{ item.unit }}</span>
-        </div>
-        <p v-if="item.note != null" class="kpi-note">{{ item.note }}</p>
+        <p v-if="item.note != null" class="stat-note">{{ item.note }}</p>
       </li>
-      <li v-if="kpi == null && !loading" class="kpi-card empty">暂无指标数据</li>
+      <li v-if="kpi == null && !loading" class="stat-card">
+        <span class="stat-label">暂无指标数据</span>
+      </li>
     </ul>
 
     <div class="chart-grid">
@@ -60,8 +83,10 @@
           <h3 class="panel-title">用量趋势与同比</h3>
           <span class="panel-hint">对比周期不完整时会单独提示</span>
         </header>
-        <div ref="trendEl" class="chart"></div>
-        <p v-if="trendItems.length === 0" class="chart-empty">暂无用量数据</p>
+        <div class="panel-body">
+          <div ref="trendEl" class="chart-box"></div>
+          <p v-if="trendItems.length === 0" class="empty">暂无用量数据</p>
+        </div>
       </section>
 
       <section class="panel">
@@ -69,101 +94,145 @@
           <h3 class="panel-title">分项占比</h3>
           <span class="panel-hint">含“未分配”</span>
         </header>
-        <div ref="shareEl" class="chart"></div>
-        <p v-if="shareItems.length === 0" class="chart-empty">暂无分项数据</p>
+        <div class="panel-body">
+          <div ref="shareEl" class="chart-box"></div>
+          <p v-if="shareItems.length === 0" class="empty">暂无分项数据</p>
+        </div>
       </section>
     </div>
 
     <section class="panel">
       <header class="panel-head">
         <h3 class="panel-title">数据质量明细</h3>
+        <span class="panel-hint">单位：{{ resultUnit === '' ? '—' : resultUnit }}</span>
       </header>
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>时间</th>
-            <th>用量（{{ resultUnit }}）</th>
-            <th>碳排放（kgCO₂）</th>
-            <th>质量</th>
-            <th>同比值</th>
-            <th>同比</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in trendItems" :key="item.statTime">
-            <td>{{ item.statTime.slice(0, 10) }}</td>
-            <td>{{ formatValue(item.usage) }}</td>
-            <td>{{ formatValue(item.carbonKg) }}</td>
-            <td><QualityTag :quality="item.quality" /></td>
-            <td>{{ formatValue(item.compareValue) }}</td>
-            <td>
-              {{ formatPercent(item.compareRatio) }}
-              <span v-if="item.compareIncomplete" class="compare-warning">对比不完整</span>
-            </td>
-          </tr>
-          <tr v-if="trendItems.length === 0">
-            <td colspan="6" class="empty">暂无数据</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="panel-body">
+        <el-table v-loading="loading" :data="trendItems" size="small" border empty-text="暂无数据">
+          <el-table-column label="时间" width="120">
+            <template #default="{ row }">{{ row.statTime.slice(0, 10) }}</template>
+          </el-table-column>
+          <el-table-column :label="`用量（${resultUnit}）`" min-width="140" align="right">
+            <template #default="{ row }">
+              <span class="num">{{ formatValue(row.usage) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="碳排放（kgCO₂）" min-width="150" align="right">
+            <template #default="{ row }">
+              <span class="num">{{ formatValue(row.carbonKg) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="质量" width="90">
+            <template #default="{ row }">
+              <QualityTag :quality="row.quality" />
+            </template>
+          </el-table-column>
+          <el-table-column label="同比值" min-width="120" align="right">
+            <template #default="{ row }">
+              <span class="num">{{ formatValue(row.compareValue) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="同比" min-width="160" align="right">
+            <template #default="{ row }">
+              <span class="num">{{ formatPercent(row.compareRatio) }}</span>
+              <el-tag
+                v-if="row.compareIncomplete"
+                class="inline-tag"
+                size="small"
+                type="warning"
+                effect="plain"
+              >
+                对比不完整
+              </el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </section>
 
     <section v-if="canReadAi" class="panel">
-      <div class="panel-head">
+      <header class="panel-head">
         <h3 class="panel-title">AI 能耗异常（近 7 天）</h3>
-        <button type="button" class="tool-button" @click="loadAiAnomalies">刷新</button>
-      </div>
-      <p v-if="aiHint != null" class="panel-hint">{{ aiHint }}</p>
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>时间</th>
-            <th>表 / 区域</th>
-            <th>实际用量</th>
-            <th>基线</th>
-            <th>分数</th>
-            <th>原因</th>
-            <th>反馈</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="anomaly in aiAnomalies" :key="anomaly.id">
-            <td>{{ formatAiTime(anomaly.at) }}</td>
-            <td>{{ anomaly.meterId }}</td>
-            <td>{{ formatValue(anomaly.actualUsage) }}</td>
-            <td>{{ formatValue(anomaly.expectedUsage) }}</td>
-            <td>{{ formatValue(anomaly.score) }}</td>
-            <td>{{ anomalyReason(anomaly.reason) }}</td>
-            <td class="ai-feedback">
-              <span v-if="anomaly.feedback === 'CONFIRMED'" class="ai-tag ok">已确认</span>
-              <span v-else-if="anomaly.feedback === 'FALSE_POSITIVE'" class="ai-tag muted">
-                误报
-              </span>
-              <template v-else>
-                <button
-                  v-if="canFeedbackAi"
-                  type="button"
-                  class="link-button"
-                  @click="feedback(anomaly.id, 'CONFIRMED')"
+        <el-button link type="primary" @click="loadAiAnomalies">刷新</el-button>
+      </header>
+      <div class="panel-body ai-body">
+        <el-alert
+          v-if="aiHint != null"
+          :title="aiHint"
+          type="warning"
+          :closable="false"
+          show-icon
+        />
+        <el-table :data="aiAnomalies" size="small" border empty-text="近 7 天未发现能耗异常">
+          <el-table-column label="时间" width="170">
+            <template #default="{ row }">{{ formatAiTime(row.at) }}</template>
+          </el-table-column>
+          <el-table-column label="表 / 区域" min-width="140">
+            <template #default="{ row }">
+              <span class="mono">{{ row.meterId }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="实际用量" width="110" align="right">
+            <template #default="{ row }">
+              <span class="num">{{ formatValue(row.actualUsage) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="基线" width="110" align="right">
+            <template #default="{ row }">
+              <span class="num">{{ formatValue(row.expectedUsage) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="分数" width="90" align="right">
+            <template #default="{ row }">
+              <span class="num">{{ formatValue(row.score) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="原因" width="120">
+            <template #default="{ row }">{{ anomalyReason(row.reason) }}</template>
+          </el-table-column>
+          <el-table-column label="反馈" min-width="150">
+            <template #default="{ row }">
+              <div class="ai-feedback">
+                <el-tag
+                  v-if="row.feedback === 'CONFIRMED'"
+                  size="small"
+                  type="success"
+                  effect="plain"
                 >
-                  确认
-                </button>
-                <button
-                  v-if="canFeedbackAi"
-                  type="button"
-                  class="link-button danger-text"
-                  @click="feedback(anomaly.id, 'FALSE_POSITIVE')"
+                  已确认
+                </el-tag>
+                <el-tag
+                  v-else-if="row.feedback === 'FALSE_POSITIVE'"
+                  size="small"
+                  type="info"
+                  effect="plain"
                 >
                   误报
-                </button>
-              </template>
-            </td>
-          </tr>
-          <tr v-if="aiAnomalies.length === 0">
-            <td colspan="7" class="empty">近 7 天未发现能耗异常</td>
-          </tr>
-        </tbody>
-      </table>
+                </el-tag>
+                <template v-else>
+                  <el-button
+                    v-if="canFeedbackAi"
+                    link
+                    size="small"
+                    type="primary"
+                    @click="feedback(row.id, 'CONFIRMED')"
+                  >
+                    确认
+                  </el-button>
+                  <el-button
+                    v-if="canFeedbackAi"
+                    link
+                    size="small"
+                    type="danger"
+                    @click="feedback(row.id, 'FALSE_POSITIVE')"
+                  >
+                    误报
+                  </el-button>
+                </template>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </section>
   </section>
 </template>
@@ -514,255 +583,29 @@ function toIso(value: string, endOfDay = false): string {
 </script>
 
 <style scoped>
-.energy-overview {
+.chart-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 16px;
+}
+
+.ai-body {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.page-head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
+.num {
+  font-variant-numeric: tabular-nums;
 }
 
-.page-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.panel-hint {
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.control {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.control select,
-.control input {
-  height: 28px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 12px;
-}
-
-.primary {
-  height: 28px;
-  padding: 0 14px;
-  border: none;
-  border-radius: 4px;
-  background: #2563eb;
-  color: #ffffff;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.primary:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.page-error {
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid #fecaca;
-  border-radius: 4px;
-  background: #fef2f2;
-  color: #b91c1c;
-  font-size: 13px;
-}
-
-.quality-banner {
-  margin: 0;
-  padding: 8px 12px;
-  border: 1px solid #fde68a;
-  border-radius: 4px;
-  background: #fffbeb;
-  color: #92400e;
-  font-size: 13px;
-}
-
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.kpi-card {
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
-  padding: 12px;
-}
-
-.kpi-card.empty {
-  color: var(--bms-text-secondary);
-  font-size: 12px;
-  text-align: center;
-}
-
-.kpi-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.kpi-name {
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.kpi-value {
-  margin-top: 6px;
-  font-size: 22px;
-  font-weight: 600;
-}
-
-.kpi-unit {
-  margin-left: 4px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--bms-text-secondary);
-}
-
-.kpi-note {
-  margin: 4px 0 0;
-  font-size: 11px;
-  color: #b45309;
-}
-
-.chart-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
-  gap: 12px;
-}
-
-.panel {
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
-  padding: 12px;
-}
-
-.panel-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.panel-title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.chart {
-  width: 100%;
-  height: 300px;
-}
-
-.chart-empty {
-  margin: 0;
-  text-align: center;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.data-table th,
-.data-table td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--bms-border);
-  text-align: left;
-}
-
-.data-table th {
-  font-weight: 600;
-  color: var(--bms-text-secondary);
-  font-size: 12px;
-}
-
-.data-table td.empty {
-  text-align: center;
-  color: var(--bms-text-secondary);
-}
-
-.compare-warning {
+.inline-tag {
   margin-left: 6px;
-  font-size: 11px;
-  color: #b45309;
-}
-.tool-button {
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 12px;
-  cursor: pointer;
 }
 
 .ai-feedback {
   display: flex;
-  gap: 8px;
   align-items: center;
-}
-
-.link-button {
-  padding: 0;
-  border: none;
-  background: none;
-  color: #2563eb;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.danger-text {
-  color: #b91c1c;
-}
-
-.ai-tag {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #f1f5f9;
-  color: var(--bms-text-secondary);
-  font-size: 11px;
-}
-
-.ai-tag.ok {
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-.ai-tag.muted {
-  background: #f1f5f9;
-  color: var(--bms-text-secondary);
+  gap: 8px;
 }
 </style>

@@ -1,121 +1,160 @@
 <template>
-  <section class="graphic-list">
+  <section class="page">
     <header class="page-head">
-      <h2 class="page-title">组态画面</h2>
-      <label class="filter">
-        <span>类型</span>
-        <select v-model="kind" @change="reload">
-          <option value="">全部</option>
-          <option value="EQUIP_TEMPLATE">设备模板画面</option>
-          <option value="CUSTOM">自定义画面</option>
-          <option value="FLOOR_PLAN">平面图</option>
-        </select>
-      </label>
-      <span class="hint">共 {{ total }} 张</span>
-      <span class="spacer" />
-      <button
-        v-if="canWrite"
-        type="button"
-        class="primary"
-        :disabled="importingBuiltin"
-        @click="importBuiltin"
-      >
-        {{ importingBuiltin ? '导入中…' : '导入内置模板' }}
-      </button>
-      <button v-if="canWrite" type="button" class="primary" @click="creating = !creating">
-        {{ creating ? '收起' : '新建画面' }}
-      </button>
+      <div>
+        <h2 class="page-title">组态画面</h2>
+        <p class="page-subtitle">维护组态画面、发布版本与楼层平面绑定，预览即按已发布版本渲染</p>
+      </div>
+      <div class="toolbar">
+        <el-button @click="reload">刷新</el-button>
+        <el-button v-if="canWrite" :loading="importingBuiltin" @click="importBuiltin">
+          {{ importingBuiltin ? '导入中…' : '导入内置模板' }}
+        </el-button>
+        <el-button v-if="canWrite" type="primary" @click="creating = !creating">
+          {{ creating ? '收起新建' : '新建画面' }}
+        </el-button>
+      </div>
     </header>
 
-    <form v-if="creating" class="create-panel" @submit.prevent="create">
-      <label class="field">
-        <span>名称</span>
-        <input v-model.trim="form.name" type="text" required maxlength="128" />
-      </label>
-      <label class="field">
-        <span>类型</span>
-        <select v-model="form.kind">
-          <option value="CUSTOM">自定义画面</option>
-          <option value="EQUIP_TEMPLATE">设备模板画面</option>
-          <option value="FLOOR_PLAN">楼层平面图</option>
-        </select>
-      </label>
-      <label v-if="form.kind === 'EQUIP_TEMPLATE'" class="field">
-        <span>设备类型</span>
-        <input v-model.trim="form.equipType" type="text" placeholder="如 ahu / doas / chiller" />
-      </label>
-      <button type="submit" class="primary" :disabled="creatingSaving">
-        {{ creatingSaving ? '创建中…' : '创建并编辑' }}
-      </button>
-    </form>
+    <div class="panel filter-panel">
+      <div class="filter-bar">
+        <div class="filter-item">
+          <span>类型</span>
+          <el-select v-model="kind" placeholder="全部类型" style="width: 168px" @change="reload">
+            <el-option label="全部类型" value="" />
+            <el-option label="设备模板画面" value="EQUIP_TEMPLATE" />
+            <el-option label="自定义画面" value="CUSTOM" />
+            <el-option label="楼层平面图" value="FLOOR_PLAN" />
+          </el-select>
+        </div>
+        <span class="spacer" />
+        <span class="hint">共 {{ total }} 张画面</span>
+      </div>
+    </div>
 
-    <p v-if="errorMessage != null" class="page-error" role="alert">{{ errorMessage }}</p>
-    <p v-if="notice != null" class="page-notice" role="status">{{ notice }}</p>
+    <section v-if="creating" class="panel">
+      <div class="panel-head">
+        <h3 class="panel-title">新建画面</h3>
+        <span class="hint">创建后跳转到组态编辑器继续绘制</span>
+      </div>
+      <div class="panel-body">
+        <el-form :model="form" inline @submit.prevent="create">
+          <el-form-item label="名称" required>
+            <el-input
+              v-model.trim="form.name"
+              maxlength="128"
+              placeholder="如 一层空调箱"
+              style="width: 220px"
+            />
+          </el-form-item>
+          <el-form-item label="类型" required>
+            <el-select v-model="form.kind" style="width: 180px">
+              <el-option label="自定义画面" value="CUSTOM" />
+              <el-option label="设备模板画面" value="EQUIP_TEMPLATE" />
+              <el-option label="楼层平面图" value="FLOOR_PLAN" />
+            </el-select>
+          </el-form-item>
+          <el-form-item v-if="form.kind === 'EQUIP_TEMPLATE'" label="设备类型" required>
+            <el-input
+              v-model.trim="form.equipType"
+              placeholder="如 ahu / doas / chiller"
+              style="width: 200px"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" native-type="submit" :loading="creatingSaving">
+              {{ creatingSaving ? '创建中…' : '创建并编辑' }}
+            </el-button>
+          </el-form-item>
+        </el-form>
+      </div>
+    </section>
 
-    <div class="panel">
-      <table class="graphic-table">
-        <thead>
-          <tr>
-            <th>名称</th>
-            <th>类型</th>
-            <th>设备类型</th>
-            <th>发布版本</th>
-            <th>更新时间</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in graphics" :key="item.id">
-            <td>{{ item.name }}</td>
-            <td>{{ kindLabel(item.kind) }}</td>
-            <td>{{ item.equipType ?? '—' }}</td>
-            <td>{{ item.publishedVersion > 0 ? `v${item.publishedVersion}` : '未发布' }}</td>
-            <td class="mono">{{ formatTime(item.updatedAt) }}</td>
-            <td class="actions">
-              <RouterLink
-                class="link"
-                :to="
-                  item.kind === 'FLOOR_PLAN'
-                    ? { name: 'graphic-floor-plan', params: { id: item.id } }
-                    : { name: 'graphic-runtime', params: { id: item.id } }
-                "
-              >
-                {{ item.kind === 'FLOOR_PLAN' ? '平面图' : '打开' }}
-              </RouterLink>
-              <RouterLink
-                v-if="canWrite && item.kind !== 'FLOOR_PLAN'"
-                class="link"
-                :to="{ name: 'graphic-editor', params: { id: item.id } }"
-              >
-                编辑
-              </RouterLink>
-              <button
-                v-if="canWrite"
-                type="button"
-                class="link-button"
-                :disabled="publishingId != null || item.draftContent == null"
-                :title="item.draftContent == null ? '草稿为空，无法发布' : ''"
-                @click="publish(item)"
-              >
-                {{ publishingId === item.id ? '发布中…' : '发布草稿' }}
-              </button>
-            </td>
-          </tr>
-          <tr v-if="loading">
-            <td colspan="6" class="empty">加载中…</td>
-          </tr>
-          <tr v-else-if="graphics.length === 0">
-            <td colspan="6" class="empty">暂无组态画面</td>
-          </tr>
-        </tbody>
-      </table>
+    <el-alert
+      v-if="errorMessage != null"
+      :title="errorMessage"
+      type="error"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="notice != null"
+      :title="notice"
+      type="success"
+      :closable="false"
+      show-icon
+    />
+
+    <div v-loading="loading" element-loading-text="画面加载中…" class="card-area">
+      <div class="card-grid">
+        <article v-for="item in graphics" :key="item.id" class="panel graphic-card">
+          <div class="card-thumb" :class="`thumb-${item.kind.toLowerCase()}`">
+            <span class="thumb-name">{{ item.name }}</span>
+            <span class="thumb-sub">{{ item.equipType ?? kindLabel(item.kind) }}</span>
+          </div>
+          <div class="card-body">
+            <h3 class="card-name" :title="item.name">{{ item.name }}</h3>
+            <div class="card-tags">
+              <el-tag size="small" type="info">{{ kindLabel(item.kind) }}</el-tag>
+              <el-tag v-if="item.publishedVersion > 0" size="small" type="success">
+                已发布 v{{ item.publishedVersion }}
+              </el-tag>
+              <el-tag v-else size="small" type="warning">未发布</el-tag>
+              <el-tag v-if="item.equipType != null" size="small" type="primary">
+                {{ item.equipType }}
+              </el-tag>
+            </div>
+            <p class="card-meta">
+              更新于
+              <span class="mono">{{ formatTime(item.updatedAt) }}</span>
+            </p>
+          </div>
+          <div class="card-actions">
+            <el-button
+              link
+              type="primary"
+              @click="
+                router.push({
+                  name: item.kind === 'FLOOR_PLAN' ? 'graphic-floor-plan' : 'graphic-runtime',
+                  params: { id: item.id },
+                })
+              "
+            >
+              {{ item.kind === 'FLOOR_PLAN' ? '楼层平面' : '预览' }}
+            </el-button>
+            <el-button
+              v-if="canWrite && item.kind !== 'FLOOR_PLAN'"
+              link
+              type="primary"
+              @click="router.push({ name: 'graphic-editor', params: { id: item.id } })"
+            >
+              编辑
+            </el-button>
+            <el-button
+              v-if="canWrite"
+              link
+              type="primary"
+              :disabled="publishingId != null || item.draftContent == null"
+              :title="item.draftContent == null ? '草稿为空，无法发布' : ''"
+              @click="publish(item)"
+            >
+              {{ publishingId === item.id ? '发布中…' : '发布草稿' }}
+            </el-button>
+          </div>
+        </article>
+      </div>
+
+      <el-empty
+        v-if="!loading && graphics.length === 0"
+        description="暂无组态画面，可新建画面或导入内置模板"
+      />
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 
 import { graphicApi, type Graphic, type GraphicKind } from '@/api/graphics'
 import { ApiError } from '@/api/http'
@@ -260,179 +299,100 @@ function toMessage(error: unknown): string {
 </script>
 
 <style scoped>
-.graphic-list {
+.filter-panel {
+  padding: 12px 16px;
+}
+
+.card-area {
+  min-height: 160px;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+  gap: 16px;
+}
+
+.card-grid:empty {
+  display: none;
+}
+
+.graphic-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  overflow: hidden;
 }
 
-.page-head {
+.card-thumb {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  height: 104px;
+  padding: 12px 14px;
+  color: #f8fafc;
+  background: linear-gradient(135deg, var(--bms-bg-sidebar), var(--bms-primary));
 }
 
-.page-title {
-  margin: 0;
-  font-size: 15px;
+.card-thumb.thumb-custom {
+  background: linear-gradient(135deg, var(--bms-bg-sidebar), #0ea5e9);
+}
+
+.card-thumb.thumb-floor_plan {
+  background: linear-gradient(135deg, #1e293b, #7c3aed);
+}
+
+.thumb-name {
+  font-size: 13px;
   font-weight: 600;
-}
-
-.filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--bms-text-secondary);
-}
-
-.filter select {
-  height: 26px;
-  padding: 0 6px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 13px;
-}
-
-.hint {
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.spacer {
-  flex: 1;
-}
-
-.primary {
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid #2563eb;
-  border-radius: 4px;
-  background: #2563eb;
-  color: #ffffff;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.primary:disabled {
-  border-color: #93c5fd;
-  background: #93c5fd;
-  cursor: not-allowed;
-}
-
-.create-panel {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 10px 12px;
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
-}
-
-.field {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.field input,
-.field select {
-  height: 26px;
-  padding: 0 6px;
-  border: 1px solid var(--bms-border);
-  border-radius: 4px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 12px;
-}
-
-.page-error,
-.page-notice {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 4px;
-  font-size: 13px;
-}
-
-.page-error {
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.page-notice {
-  border: 1px solid #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-.panel {
-  border: 1px solid var(--bms-border);
-  border-radius: 6px;
-  background: var(--bms-bg);
-  padding: 12px;
-  overflow: auto;
-}
-
-.graphic-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.graphic-table th,
-.graphic-table td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--bms-border);
-  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.graphic-table th {
-  background: var(--bms-bg-muted);
-  font-weight: 500;
-  color: var(--bms-text-secondary);
+.thumb-sub {
+  font-size: 11px;
+  opacity: 0.78;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.actions {
+.card-body {
   display: flex;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 4px;
 }
 
-.link,
-.link-button {
-  color: #2563eb;
-  font-size: 13px;
-  text-decoration: none;
+.card-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.link-button {
-  border: none;
-  background: none;
-  padding: 0;
-  cursor: pointer;
+.card-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
-.link-button:disabled {
-  color: var(--bms-text-secondary);
-  cursor: not-allowed;
-}
-
-.mono {
-  font-family: 'JetBrains Mono', Consolas, monospace;
+.card-meta {
+  margin: 0;
   font-size: 12px;
+  color: var(--bms-text-muted);
 }
 
-.empty {
-  padding: 12px 8px;
-  color: var(--bms-text-secondary);
-  font-size: 12px;
-  text-align: center;
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+  padding: 8px 10px;
+  border-top: 1px solid var(--bms-border);
 }
 </style>
