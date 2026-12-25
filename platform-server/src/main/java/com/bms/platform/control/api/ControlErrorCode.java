@@ -21,7 +21,8 @@ public enum ControlErrorCode implements ErrorCode {
     CONFIRM_INVALID("CTL-011", HttpStatus.UNPROCESSABLE_ENTITY, "二次确认无效或已过期"),
     REDIS_UNAVAILABLE("CTL-012", HttpStatus.SERVICE_UNAVAILABLE, "控制功能暂不可用：实时依赖不可达"),
     PUBLISH_FAILED("CTL-013", HttpStatus.SERVICE_UNAVAILABLE, "控制指令下发失败"),
-    COMMAND_NOT_FOUND("CTL-014", HttpStatus.NOT_FOUND, "控制指令不存在");
+    COMMAND_NOT_FOUND("CTL-014", HttpStatus.NOT_FOUND, "控制指令不存在"),
+    AUTOMATION_REJECTED("CTL-015", HttpStatus.UNPROCESSABLE_ENTITY, "自动化控制校验未通过");
 
     private final String code;
     private final HttpStatus status;

@@ -85,6 +85,12 @@ const router = createRouter({
           meta: { title: '计量拓扑与日结算', permission: 'nrg:settlement:read' },
         },
         {
+          path: 'strategy',
+          name: 'strategy',
+          component: () => import('@/modules/strategy/views/StrategyView.vue'),
+          meta: { title: '策略联动', permission: 'strategy:schedule:read' },
+        },
+        {
           path: 'forbidden',
           name: 'forbidden',
           component: () => import('@/modules/system/views/ForbiddenView.vue'),

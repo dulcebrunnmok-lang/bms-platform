@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "type-check": "vue-tsc --noEmit",
     "test": "vitest run",
-    "api:types": "openapi-typescript ../contracts/openapi/iam.yaml -o src/api/generated/iam.d.ts && openapi-typescript ../contracts/openapi/assets.yaml -o src/api/generated/assets.d.ts && openapi-typescript ../contracts/openapi/realtime.yaml -o src/api/generated/realtime.d.ts && openapi-typescript ../contracts/openapi/control.yaml -o src/api/generated/control.d.ts && openapi-typescript ../contracts/openapi/alarm.yaml -o src/api/generated/alarm.d.ts && openapi-typescript ../contracts/openapi/graphics.yaml -o src/api/generated/graphics.d.ts",
+    "api:types": "openapi-typescript ../contracts/openapi/iam.yaml -o src/api/generated/iam.d.ts && openapi-typescript ../contracts/openapi/assets.yaml -o src/api/generated/assets.d.ts && openapi-typescript ../contracts/openapi/realtime.yaml -o src/api/generated/realtime.d.ts && openapi-typescript ../contracts/openapi/control.yaml -o src/api/generated/control.d.ts && openapi-typescript ../contracts/openapi/alarm.yaml -o src/api/generated/alarm.d.ts && openapi-typescript ../contracts/openapi/graphics.yaml -o src/api/generated/graphics.d.ts && openapi-typescript ../contracts/openapi/strategy.yaml -o src/api/generated/strategy.d.ts",
     "lint": "eslint .",
     "format": "prettier --write ."
   },

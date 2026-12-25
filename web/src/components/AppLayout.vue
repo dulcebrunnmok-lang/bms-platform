@@ -11,6 +11,7 @@
         <RouterLink class="nav-link" to="/energy">能耗总览</RouterLink>
         <RouterLink class="nav-link" to="/energy/analysis">分项与排名</RouterLink>
         <RouterLink class="nav-link" to="/energy/meters">计量结算</RouterLink>
+        <RouterLink class="nav-link" to="/strategy">策略联动</RouterLink>
       </nav>
       <div class="header-right">
         <label class="project-picker">

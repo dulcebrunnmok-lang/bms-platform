@@ -312,6 +312,51 @@ paths:
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
+  /strategy-executions:
+    get:
+      tags: [Strategy]
+      summary: 执行记录列表
+      description: 场景与日程的执行历史，按开始时间倒序。
+      operationId: listStrategyExecutions
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: sceneId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: scheduleId
+          in: query
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StrategyExecutionPage'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
+  /strategy-executions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Strategy]
+      summary: 执行记录详情
+      operationId: getStrategyExecution
+      responses:
+        '200':
+          description: 执行记录。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StrategyExecution'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -524,3 +569,43 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Scene'
+    StrategyExecution:
+      type: object
+      required: [id, triggerType, status, totalActions, succeeded, failed]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        triggerType:
+          type: string
+          enum: [SCENE, SCHEDULE]
+        sceneId:
+          $ref: './common.yaml#/components/schemas/Id'
+        scheduleId:
+          $ref: './common.yaml#/components/schemas/Id'
+        status:
+          type: string
+          enum: [RUNNING, SUCCEEDED, PARTIAL, FAILED]
+        totalActions:
+          type: integer
+        succeeded:
+          type: integer
+        failed:
+          type: integer
+        message:
+          type: string
+        startedAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        finishedAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+        createdBy:
+          $ref: './common.yaml#/components/schemas/Id'
+    StrategyExecutionPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/StrategyExecution'
