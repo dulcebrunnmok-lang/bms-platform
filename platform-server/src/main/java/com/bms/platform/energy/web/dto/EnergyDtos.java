@@ -3,8 +3,10 @@ package com.bms.platform.energy.web.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 能耗模型接口的请求/响应体（contracts/openapi/energy.yaml）。
@@ -122,5 +124,54 @@ public final class EnergyDtos {
     }
 
     public record CarbonImportResponse(int imported) {
+    }
+
+    public record EnergyQueryRequest(
+            @NotBlank String dimension,
+            List<String> dimensionIds,
+            @NotBlank String energyType,
+            @NotBlank String granularity,
+            @NotNull OffsetDateTime from,
+            @NotNull OffsetDateTime to,
+            String compare) {
+    }
+
+    public record EnergyQueryItem(String dimId, OffsetDateTime statTime, BigDecimal usage,
+            BigDecimal carbonKg, String quality, BigDecimal compareValue, BigDecimal compareRatio,
+            boolean compareIncomplete) {
+    }
+
+    public record EnergyQueryResponse(String unit, List<EnergyQueryItem> items) {
+    }
+
+    public record SettlementResponse(String id, String meterId, LocalDate statDate, BigDecimal usage,
+            String quality, BigDecimal validRatio, Map<String, Object> trace, int calcVersion,
+            boolean adjusted, String adjustReason) {
+    }
+
+    public record SettlementPageResponse(List<SettlementResponse> items, long total, int page, int size) {
+    }
+
+    public record SettlementAdjustRequest(@NotNull BigDecimal usage, @NotBlank String reason) {
+    }
+
+    public record RecalcRequest(List<String> meterIds, @NotNull LocalDate from, @NotNull LocalDate to) {
+    }
+
+    public record AsyncTaskRef(String taskId) {
+    }
+
+    public record BalanceItemResponse(String energyType, BigDecimal totalUsage, BigDecimal sumOfChildren,
+            BigDecimal lossUsage, BigDecimal lossRate, String quality, boolean anomaly) {
+    }
+
+    public record BalanceResponse(List<BalanceItemResponse> items) {
+    }
+
+    public record KpiItemResponse(String code, String name, BigDecimal value, String unit, String quality,
+            String note) {
+    }
+
+    public record KpiResponse(List<KpiItemResponse> items) {
     }
 }

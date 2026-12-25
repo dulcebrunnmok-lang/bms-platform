@@ -81,6 +81,36 @@ public class EnergyRecomputeService {
         });
     }
 
+    /**
+     * 人工触发重算（api-design.md M08 的 POST /energy/recalc）：把指定计量表（为空表示全部
+     * 实体表）在区间内的点位写入重算队列，由每 5 分钟的调度异步消费。
+     *
+     * @return 新入队的任务数
+     */
+    public int enqueue(long projectId, List<Long> meterIds, long fromMillis, long toMillis) {
+        return TenantIgnore.call(() -> {
+            QueryWrapper<MeterEntity> wrapper = new QueryWrapper<MeterEntity>()
+                    .eq("project_id", projectId).eq("deleted", false)
+                    .isNotNull("point_id");
+            if (meterIds != null && !meterIds.isEmpty()) {
+                wrapper.in("id", meterIds);
+            }
+            int enqueued = 0;
+            for (MeterEntity meter : meterMapper.selectList(wrapper)) {
+                if (taskMapper.countExisting(meter.pointId, fromMillis, toMillis) > 0) {
+                    continue;
+                }
+                try {
+                    taskMapper.insertTask(projectId, meter.pointId, fromMillis, toMillis);
+                    enqueued++;
+                } catch (org.springframework.dao.DuplicateKeyException ex) {
+                    // 并发触发时同一任务只保留一条。
+                }
+            }
+            return enqueued;
+        });
+    }
+
     private MeterEntity physicalMeterAtPoint(long projectId, long pointId) {
         return meterMapper.selectOne(new QueryWrapper<MeterEntity>()
                 .eq("project_id", projectId).eq("point_id", pointId).eq("deleted", false));

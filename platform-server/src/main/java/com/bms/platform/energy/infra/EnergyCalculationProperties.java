@@ -33,6 +33,9 @@ public class EnergyCalculationProperties {
     /** 调度开关：测试与单机手工触发时可关闭。 */
     private boolean schedulerEnabled = true;
 
+    /** 电网区域：解析碳排放因子时匹配 {@code carbon_factor.grid_region}，为空表示不限制。 */
+    private String gridRegion;
+
     private Timeseries timeseries = new Timeseries();
 
     public int getMaxGapHours() {
@@ -97,6 +100,14 @@ public class EnergyCalculationProperties {
 
     public void setSchedulerEnabled(boolean schedulerEnabled) {
         this.schedulerEnabled = schedulerEnabled;
+    }
+
+    public String getGridRegion() {
+        return gridRegion;
+    }
+
+    public void setGridRegion(String gridRegion) {
+        this.gridRegion = gridRegion;
     }
 
     public Timeseries getTimeseries() {

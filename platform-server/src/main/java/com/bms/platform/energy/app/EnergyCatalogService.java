@@ -6,6 +6,7 @@ import com.bms.platform.energy.app.view.AllocationView;
 import com.bms.platform.energy.app.view.CarbonFactorView;
 import com.bms.platform.energy.app.view.CategoryView;
 import com.bms.platform.energy.app.view.TenantView;
+import com.bms.platform.energy.domain.CarbonCalculator;
 import com.bms.platform.energy.domain.MeterRules;
 import com.bms.platform.energy.infra.entity.CarbonFactorEntity;
 import com.bms.platform.energy.infra.entity.EnergyCategoryEntity;
@@ -51,6 +52,8 @@ public class EnergyCatalogService {
 
     private final CarbonFactorMapper carbonFactorMapper;
 
+    private final CarbonFactorResolver carbonFactorResolver;
+
     private final SnowflakeIdGenerator idGenerator;
 
     private final AuditTrail auditTrail;
@@ -58,13 +61,15 @@ public class EnergyCatalogService {
     public EnergyCatalogService(EnergyCategoryMapper categoryMapper, TenantMapper tenantMapper,
             TenantSpaceMapper tenantSpaceMapper, MeterMapper meterMapper,
             MeterAllocationMapper allocationMapper, CarbonFactorMapper carbonFactorMapper,
-            SnowflakeIdGenerator idGenerator, AuditTrail auditTrail) {
+            CarbonFactorResolver carbonFactorResolver, SnowflakeIdGenerator idGenerator,
+            AuditTrail auditTrail) {
         this.categoryMapper = categoryMapper;
         this.tenantMapper = tenantMapper;
         this.tenantSpaceMapper = tenantSpaceMapper;
         this.meterMapper = meterMapper;
         this.allocationMapper = allocationMapper;
         this.carbonFactorMapper = carbonFactorMapper;
+        this.carbonFactorResolver = carbonFactorResolver;
         this.idGenerator = idGenerator;
         this.auditTrail = auditTrail;
     }
@@ -275,24 +280,17 @@ public class EnergyCatalogService {
     /** 解析因子：项目覆盖优先，其次全局；年份优先精确，缺失时取最新。 */
     public Optional<BigDecimal> resolveFactor(long projectId, String energyType, String gridRegion,
             int year) {
-        List<CarbonFactorEntity> candidates = carbonFactorMapper.selectList(
-                new QueryWrapper<CarbonFactorEntity>().eq("energy_type", energyType)
-                        .le("year", year)
-                        .and(w -> w.isNull("project_id").or().eq("project_id", projectId))
-                        .orderByDesc("year"));
-        CarbonFactorEntity best = null;
-        for (CarbonFactorEntity candidate : candidates) {
-            if (gridRegion != null && candidate.gridRegion != null
-                    && !gridRegion.equals(candidate.gridRegion)) {
-                continue;
-            }
-            if (best == null || (candidate.projectId != null && best.projectId == null)
-                    || (candidate.projectId != null && best.projectId != null
-                        && candidate.year > best.year)) {
-                best = candidate;
-            }
-        }
-        return Optional.ofNullable(best == null ? null : best.factor);
+        return resolveFactorDetail(projectId, energyType, gridRegion, year)
+                .map(CarbonCalculator.Factor::value);
+    }
+
+    /**
+     * 解析因子及年份（energy-calculation.md 8.2）：当年因子未发布时使用最近年份，
+     * 并标记 {@code stale}，便于汇总结果提示“使用往年因子”。
+     */
+    public Optional<CarbonCalculator.Factor> resolveFactorDetail(long projectId, String energyType,
+            String gridRegion, int year) {
+        return carbonFactorResolver.resolve(projectId, energyType, gridRegion, year);
     }
 
     private TenantView toView(TenantEntity entity) {

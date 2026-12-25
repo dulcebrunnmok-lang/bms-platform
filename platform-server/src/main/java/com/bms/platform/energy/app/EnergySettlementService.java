@@ -1,8 +1,11 @@
 package com.bms.platform.energy.app;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bms.platform.energy.api.EnergyErrorCode;
+import com.bms.platform.energy.app.view.EnergyQueryView;
 import com.bms.platform.energy.domain.DailySettlement;
+import com.bms.platform.energy.domain.EnergyQuality;
 import com.bms.platform.energy.infra.entity.EnergySettlementDiffEntity;
 import com.bms.platform.energy.infra.entity.EnergySettlementEntity;
 import com.bms.platform.energy.infra.mapper.EnergySettlementDiffMapper;
@@ -111,6 +114,49 @@ public class EnergySettlementService {
     public EnergySettlementEntity find(long projectId, long meterId, LocalDate statDate) {
         return settlementMapper.selectOne(new QueryWrapper<EnergySettlementEntity>()
                 .eq("project_id", projectId).eq("meter_id", meterId).eq("stat_date", statDate));
+    }
+
+    /** 按 ID 人工修正（REST 接口使用，需带项目过滤，不暴露资源是否存在）。 */
+    @Transactional
+    public EnergySettlementEntity adjustById(long projectId, long id, BigDecimal usage, String reason,
+            long userId) {
+        EnergySettlementEntity entity = settlementMapper.selectOne(
+                new QueryWrapper<EnergySettlementEntity>().eq("id", id).eq("project_id", projectId));
+        if (entity == null) {
+            throw new BizException(EnergyErrorCode.SETTLEMENT_NOT_FOUND, "日结算不存在");
+        }
+        return adjust(projectId, entity.meterId, entity.statDate, usage, reason, userId);
+    }
+
+    /** 分页查询单表日结算（带质量与溯源）。 */
+    public EnergyQueryView.SettlementPage page(long projectId, Long meterId, LocalDate from,
+            LocalDate to, String quality, int page, int size) {
+        QueryWrapper<EnergySettlementEntity> wrapper = new QueryWrapper<EnergySettlementEntity>()
+                .eq("project_id", projectId).orderByDesc("stat_date").orderByAsc("meter_id");
+        if (meterId != null) {
+            wrapper.eq("meter_id", meterId);
+        }
+        if (from != null) {
+            wrapper.ge("stat_date", from);
+        }
+        if (to != null) {
+            wrapper.le("stat_date", to);
+        }
+        if (quality != null && !quality.isBlank()) {
+            wrapper.eq("quality", quality);
+        }
+        Page<EnergySettlementEntity> result = settlementMapper.selectPage(
+                new Page<>(Math.max(page, 1), Math.min(Math.max(size, 1), 200)), wrapper);
+        return new EnergyQueryView.SettlementPage(
+                result.getRecords().stream().map(EnergySettlementService::toView).toList(),
+                result.getTotal(), (int) result.getCurrent(), (int) result.getSize());
+    }
+
+    static EnergyQueryView.Settlement toView(EnergySettlementEntity entity) {
+        return new EnergyQueryView.Settlement(String.valueOf(entity.id), String.valueOf(entity.meterId),
+                entity.statDate, entity.usage, EnergyQuality.valueOf(entity.quality), entity.validRatio,
+                entity.trace, entity.calcVersion == null ? 0 : entity.calcVersion,
+                Boolean.TRUE.equals(entity.adjusted), entity.adjustReason);
     }
 
     /** 已被人工修正的结算不覆盖，生成待审核差异记录。 */

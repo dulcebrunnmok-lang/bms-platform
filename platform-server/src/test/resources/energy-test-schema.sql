@@ -1,9 +1,12 @@
--- T41 集成测试使用的 H2 结构，与 V202612242400/V202612242500 保持一致（仅测试）。
+-- T41 集成测试使用的 H2 结构，与 V202612242400/V202612242500/V202612242600 保持一致（仅测试）。
+DROP TABLE IF EXISTS energy_summary_daily;
 DROP TABLE IF EXISTS energy_settlement_diff;
 DROP TABLE IF EXISTS energy_settlement_daily;
 DROP TABLE IF EXISTS ts_recompute_task;
 DROP TABLE IF EXISTS meter_replacement;
 DROP TABLE IF EXISTS meter_ratio_history;
+DROP TABLE IF EXISTS meter_allocation;
+DROP TABLE IF EXISTS carbon_factor;
 DROP TABLE IF EXISTS meter;
 DROP TABLE IF EXISTS project;
 
@@ -116,3 +119,46 @@ CREATE TABLE ts_recompute_task (
     claimed_at TIMESTAMP WITH TIME ZONE,
     PRIMARY KEY (point_id, from_ms, to_ms)
 );
+
+-- 维度汇总与碳排因子（T42）：日结算后生成维度汇总。
+CREATE TABLE meter_allocation (
+    id             BIGINT        PRIMARY KEY,
+    project_id     BIGINT        NOT NULL,
+    meter_id       BIGINT        NOT NULL,
+    target_kind    VARCHAR(16)   NOT NULL,
+    target_id      VARCHAR(32)   NOT NULL,
+    coefficient    NUMERIC(6,4)  NOT NULL,
+    effective_from TIMESTAMP WITH TIME ZONE NOT NULL,
+    effective_to   TIMESTAMP WITH TIME ZONE,
+    created_at     TIMESTAMP WITH TIME ZONE
+);
+
+CREATE TABLE carbon_factor (
+    id          BIGINT        PRIMARY KEY,
+    project_id  BIGINT,
+    energy_type VARCHAR(16)   NOT NULL,
+    grid_region VARCHAR(32),
+    year        INT           NOT NULL,
+    factor      NUMERIC(10,6) NOT NULL,
+    unit        VARCHAR(32)   NOT NULL,
+    source      VARCHAR(256),
+    created_at  TIMESTAMP WITH TIME ZONE
+);
+
+CREATE TABLE energy_summary_daily (
+    id           BIGINT        PRIMARY KEY,
+    project_id   BIGINT        NOT NULL,
+    stat_date    DATE          NOT NULL,
+    dim_kind     VARCHAR(16)   NOT NULL,
+    dim_id       VARCHAR(32)   NOT NULL,
+    energy_type  VARCHAR(16)   NOT NULL,
+    usage        NUMERIC(18,4) NOT NULL,
+    carbon_kg    NUMERIC(18,4) NOT NULL DEFAULT 0,
+    quality      VARCHAR(16)   NOT NULL,
+    factor_year  INT,
+    factor_stale BOOLEAN       NOT NULL DEFAULT FALSE,
+    created_at   TIMESTAMP WITH TIME ZONE,
+    updated_at   TIMESTAMP WITH TIME ZONE
+);
+CREATE UNIQUE INDEX ux_energy_summary_daily
+    ON energy_summary_daily (project_id, stat_date, dim_kind, dim_id, energy_type);

@@ -25,6 +25,14 @@ public final class EnergyPermissionCodes {
 
     public static final String CARBON_WRITE = "nrg:carbon:write";
 
+    public static final String SETTLEMENT_READ = "nrg:settlement:read";
+
+    public static final String SETTLEMENT_ADJUST = "nrg:settlement:adjust";
+
+    public static final String SUMMARY_READ = "nrg:summary:read";
+
+    public static final String SUMMARY_RECALC = "nrg:summary:recalc";
+
     private EnergyPermissionCodes() {
     }
 }

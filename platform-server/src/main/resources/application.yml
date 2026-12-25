@@ -83,6 +83,8 @@ bms:
       recompute-batch-size: 50
       recompute-claim-timeout: 10m
       lock-ttl: 30m
+      # 解析碳排放因子时匹配的电网区域，为空表示不限制（energy-calculation.md 8.2）
+      grid-region: ${BMS_ENERGY_GRID_REGION:}
       scheduler-enabled: ${BMS_ENERGY_SCHEDULER_ENABLED:true}
   tenant:
     # 不参与多租户过滤的表（Flyway 历史表）；业务表一律带 project_id，不要在此添加。

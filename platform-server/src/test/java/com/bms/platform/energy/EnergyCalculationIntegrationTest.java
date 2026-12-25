@@ -6,9 +6,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
 import com.bms.platform.asset.api.ProjectLookup;
+import com.bms.platform.energy.app.CarbonFactorResolver;
 import com.bms.platform.energy.app.EnergyCalculationService;
 import com.bms.platform.energy.app.EnergyRecomputeService;
 import com.bms.platform.energy.app.EnergySettlementService;
+import com.bms.platform.energy.app.EnergySummaryService;
 import com.bms.platform.energy.domain.MeterCalculation;
 import com.bms.platform.energy.infra.EnergyCalculationProperties;
 import com.bms.platform.energy.infra.entity.EnergySettlementEntity;
@@ -49,7 +51,7 @@ import org.springframework.test.context.jdbc.Sql;
  * 以及重算队列与幂等。
  */
 @SpringBootTest(classes = EnergyCalculationIntegrationTest.TestApplication.class, properties = {
-        "spring.datasource.url=jdbc:h2:mem:bms_energy;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1",
+        "spring.datasource.url=jdbc:h2:mem:bms_energy;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=YEAR;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
         "spring.datasource.username=sa",
         "spring.datasource.password=",
@@ -245,7 +247,8 @@ class EnergyCalculationIntegrationTest {
     @MapperScan("com.bms.platform.energy.infra.mapper")
     @EnableConfigurationProperties(EnergyCalculationProperties.class)
     @Import({SharedConfig.class, MybatisPlusConfig.class, EnergyCalculationService.class,
-            EnergySettlementService.class, EnergyRecomputeService.class})
+            EnergySettlementService.class, EnergyRecomputeService.class, EnergySummaryService.class,
+            CarbonFactorResolver.class})
     static class TestApplication {
 
         @Bean

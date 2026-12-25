@@ -1,9 +1,11 @@
 package com.bms.platform.energy.web;
 
 import com.bms.platform.energy.app.EnergyCommands;
+import com.bms.platform.energy.app.EnergyQueryCommand;
 import com.bms.platform.energy.app.view.AllocationView;
 import com.bms.platform.energy.app.view.CarbonFactorView;
 import com.bms.platform.energy.app.view.CategoryView;
+import com.bms.platform.energy.app.view.EnergyQueryView;
 import com.bms.platform.energy.app.view.MeterView;
 import com.bms.platform.energy.app.view.RatioView;
 import com.bms.platform.energy.app.view.ReplacementView;
@@ -99,6 +101,46 @@ final class EnergyWebMapper {
         return new EnergyDtos.CarbonFactorResponse(text(view.id()), text(view.projectId()),
                 view.energyType(), view.gridRegion(), view.year(), view.factor(), view.unit(),
                 view.source());
+    }
+
+    static EnergyQueryCommand toCommand(EnergyDtos.EnergyQueryRequest request) {
+        return new EnergyQueryCommand(request.dimension(), request.dimensionIds(), request.energyType(),
+                request.granularity(), request.from(), request.to(), request.compare());
+    }
+
+    static EnergyDtos.EnergyQueryResponse toResponse(EnergyQueryView.QueryResult view) {
+        return new EnergyDtos.EnergyQueryResponse(view.unit(), view.items().stream()
+                .map(item -> new EnergyDtos.EnergyQueryItem(item.dimId(), item.statTime(), item.usage(),
+                        item.carbonKg(), item.quality().name(), item.compareValue(),
+                        item.compareRatio(), item.compareIncomplete()))
+                .toList());
+    }
+
+    static EnergyDtos.SettlementResponse toResponse(EnergyQueryView.Settlement view) {
+        return new EnergyDtos.SettlementResponse(view.id(), view.meterId(), view.statDate(), view.usage(),
+                view.quality().name(), view.validRatio(), view.trace(), view.calcVersion(),
+                view.adjusted(), view.adjustReason());
+    }
+
+    static EnergyDtos.SettlementPageResponse toResponse(EnergyQueryView.SettlementPage view) {
+        return new EnergyDtos.SettlementPageResponse(
+                view.items().stream().map(EnergyWebMapper::toResponse).toList(), view.total(),
+                view.page(), view.size());
+    }
+
+    static EnergyDtos.BalanceResponse toResponse(EnergyQueryView.Balance view) {
+        return new EnergyDtos.BalanceResponse(view.items().stream()
+                .map(item -> new EnergyDtos.BalanceItemResponse(item.energyType(), item.totalUsage(),
+                        item.sumOfChildren(), item.lossUsage(), item.lossRate(),
+                        item.quality().name(), item.anomaly()))
+                .toList());
+    }
+
+    static EnergyDtos.KpiResponse toResponse(EnergyQueryView.Kpi view) {
+        return new EnergyDtos.KpiResponse(view.items().stream()
+                .map(item -> new EnergyDtos.KpiItemResponse(item.code(), item.name(), item.value(),
+                        item.unit(), item.quality().name(), item.note()))
+                .toList());
     }
 
     static Long id(String raw, String field) {

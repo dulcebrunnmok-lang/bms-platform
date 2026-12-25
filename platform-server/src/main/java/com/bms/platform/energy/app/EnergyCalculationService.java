@@ -73,10 +73,13 @@ public class EnergyCalculationService {
 
     private final EnergySettlementService settlementService;
 
+    private final EnergySummaryService summaryService;
+
     public EnergyCalculationService(MeterMapper meterMapper, MeterRatioMapper ratioMapper,
             MeterReplacementMapper replacementMapper, EnergyUsageStore energyUsageStore,
             TimeSeriesRepository timeSeriesRepository, ProjectLookup projectLookup,
-            EnergyCalculationProperties properties, EnergySettlementService settlementService) {
+            EnergyCalculationProperties properties, EnergySettlementService settlementService,
+            EnergySummaryService summaryService) {
         this.meterMapper = meterMapper;
         this.ratioMapper = ratioMapper;
         this.replacementMapper = replacementMapper;
@@ -85,6 +88,7 @@ public class EnergyCalculationService {
         this.projectLookup = projectLookup;
         this.properties = properties;
         this.settlementService = settlementService;
+        this.summaryService = summaryService;
     }
 
     /**
@@ -203,6 +207,8 @@ public class EnergyCalculationService {
                 settlements.add(settlement);
             }
         }
+        // 日结算完成后生成维度汇总（energy-calculation.md 第 10 节）。
+        summaryService.recalculate(projectId, date);
         return settlements;
     }
 
