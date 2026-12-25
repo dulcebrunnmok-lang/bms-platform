@@ -63,11 +63,18 @@
             <td>{{ item.publishedVersion > 0 ? `v${item.publishedVersion}` : '未发布' }}</td>
             <td class="mono">{{ formatTime(item.updatedAt) }}</td>
             <td class="actions">
-              <RouterLink class="link" :to="{ name: 'graphic-runtime', params: { id: item.id } }">
-                打开
+              <RouterLink
+                class="link"
+                :to="
+                  item.kind === 'FLOOR_PLAN'
+                    ? { name: 'graphic-floor-plan', params: { id: item.id } }
+                    : { name: 'graphic-runtime', params: { id: item.id } }
+                "
+              >
+                {{ item.kind === 'FLOOR_PLAN' ? '平面图' : '打开' }}
               </RouterLink>
               <RouterLink
-                v-if="canWrite"
+                v-if="canWrite && item.kind !== 'FLOOR_PLAN'"
                 class="link"
                 :to="{ name: 'graphic-editor', params: { id: item.id } }"
               >

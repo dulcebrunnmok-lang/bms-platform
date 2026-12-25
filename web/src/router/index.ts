@@ -61,6 +61,12 @@ const router = createRouter({
           meta: { title: '组态编辑器', permission: 'gfx:graphic:write' },
         },
         {
+          path: 'graphics/:id/floor-plan',
+          name: 'graphic-floor-plan',
+          component: () => import('@/modules/graphic/views/GraphicFloorPlanView.vue'),
+          meta: { title: '楼层平面图', permission: 'gfx:graphic:read' },
+        },
+        {
           path: 'energy',
           name: 'energy-overview',
           component: () => import('@/modules/energy/views/EnergyOverviewView.vue'),
