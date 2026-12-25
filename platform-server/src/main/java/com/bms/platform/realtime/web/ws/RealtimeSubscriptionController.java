@@ -5,6 +5,7 @@ import com.bms.platform.realtime.app.ws.RealtimeSubscriptionService;
 import com.bms.platform.realtime.web.RealtimeIds;
 import com.bms.platform.realtime.web.dto.RtSubscribeRequest;
 import com.bms.platform.realtime.web.dto.RtUnsubscribeRequest;
+import com.bms.platform.shared.tenant.TenantContext;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import org.springframework.messaging.handler.annotation.MessageMapping;
@@ -34,8 +35,12 @@ public class RealtimeSubscriptionController {
         if (user == null) {
             return;
         }
-        subscriptionService.subscribe(user, request.viewId(),
-                RealtimeIds.parse(request.pointIds(), "pointIds"));
+        // WebSocket 消息线程没有 HTTP 请求头，必须显式注入项目上下文，
+        // 否则 MyBatis 多租户插件会因缺少 X-Project-Id 拒绝查询（订阅永远失败）。
+        try (TenantContext.Scope ignored = TenantContext.useProject(user.projectId())) {
+            subscriptionService.subscribe(user, request.viewId(),
+                    RealtimeIds.parse(request.pointIds(), "pointIds"));
+        }
     }
 
     @MessageMapping("rt.unsubscribe")
@@ -44,7 +49,9 @@ public class RealtimeSubscriptionController {
         if (user == null) {
             return;
         }
-        subscriptionService.unsubscribe(user, request.viewId());
+        try (TenantContext.Scope ignored = TenantContext.useProject(user.projectId())) {
+            subscriptionService.unsubscribe(user, request.viewId());
+        }
     }
 
     /** 未经鉴权的帧已在 ChannelInterceptor 中拒绝，这里只做类型保护。 */
