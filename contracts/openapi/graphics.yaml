@@ -261,6 +261,12 @@ components:
           type: integer
         version:
           type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     GraphicUpsert:
       type: object
       required: [name, kind]
@@ -303,10 +309,14 @@ components:
           description: 图元绑定解析结果（模板画面由 semanticKey 解析为具体点位）。
           items:
             type: object
-            required: [elementId, pointId]
+            required: [elementId, property, pointId]
             properties:
               elementId:
                 type: string
+              property:
+                type: string
+                description: 绑定位置，与画面内容中的 binding.property 一致；缺省为 value。
+                enum: [value, state, color, visible, rotation, level, flow]
               pointId:
                 $ref: './common.yaml#/components/schemas/Id'
               semanticKey:

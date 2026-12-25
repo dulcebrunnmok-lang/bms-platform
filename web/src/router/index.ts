@@ -43,6 +43,18 @@ const router = createRouter({
           meta: { title: '历史告警', permission: 'alm:alarm:read' },
         },
         {
+          path: 'graphics',
+          name: 'graphics',
+          component: () => import('@/modules/graphic/views/GraphicListView.vue'),
+          meta: { title: '组态画面', permission: 'gfx:graphic:read' },
+        },
+        {
+          path: 'graphics/:id/runtime',
+          name: 'graphic-runtime',
+          component: () => import('@/modules/graphic/views/GraphicRuntimeView.vue'),
+          meta: { title: '组态运行态', permission: 'gfx:graphic:read' },
+        },
+        {
           path: 'energy',
           name: 'energy-overview',
           component: () => import('@/modules/energy/views/EnergyOverviewView.vue'),

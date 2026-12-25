@@ -68,6 +68,10 @@ export const assetApi = {
     })
   },
 
+  getPoint(id: string): Promise<Point> {
+    return apiRequest<Point>(`/api/v1/points/${id}`)
+  },
+
   async listGateways(): Promise<Gateway[]> {
     const page = await apiRequest<Page<Gateway>>('/api/v1/gateways', {
       query: { page: 1, size: 200 },
