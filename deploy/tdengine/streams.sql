@@ -9,8 +9,11 @@
 --      TDengine 流函数不支持，一期改由应用任务计算（T24/T62）；此处只建模拟量与累计量的流。
 --   4. 流结果写入同名降采样超级表，按 tbname + 项目/点位标签分区，子表自动创建。
 
+-- 流属于 bms_agg 库：TDengine 3.3 的 CREATE STREAM 不接受库名前缀，需先切换数据库
+USE bms_agg;
+
 -- 模拟量：1 分钟
-CREATE STREAM IF NOT EXISTS bms_agg.s_analog_1m WATERMARK 5m TRIGGER WINDOW_CLOSE
+CREATE STREAM IF NOT EXISTS s_analog_1m WATERMARK 5m TRIGGER WINDOW_CLOSE
 INTO bms_agg.st_analog_1m AS
 SELECT _wstart AS ts,
        AVG(val) AS avg_val,
@@ -21,11 +24,11 @@ SELECT _wstart AS ts,
        COUNT(*) AS cnt
 FROM bms_raw.st_analog
 WHERE (q & 1) = 0 AND (q & 2) = 0 AND (q & 4) = 0 AND (q & 64) = 0 AND (q & 256) = 0
-PARTITION BY tbname, project_id, point_id
+PARTITION BY project_id, point_id
 INTERVAL(1m);
 
 -- 模拟量：15 分钟
-CREATE STREAM IF NOT EXISTS bms_agg.s_analog_15m WATERMARK 5m TRIGGER WINDOW_CLOSE
+CREATE STREAM IF NOT EXISTS s_analog_15m WATERMARK 5m TRIGGER WINDOW_CLOSE
 INTO bms_agg.st_analog_15m AS
 SELECT _wstart AS ts,
        AVG(val) AS avg_val,
@@ -36,11 +39,11 @@ SELECT _wstart AS ts,
        COUNT(*) AS cnt
 FROM bms_raw.st_analog
 WHERE (q & 1) = 0 AND (q & 2) = 0 AND (q & 4) = 0 AND (q & 64) = 0 AND (q & 256) = 0
-PARTITION BY tbname, project_id, point_id
+PARTITION BY project_id, point_id
 INTERVAL(15m);
 
 -- 模拟量：1 小时
-CREATE STREAM IF NOT EXISTS bms_agg.s_analog_1h WATERMARK 5m TRIGGER WINDOW_CLOSE
+CREATE STREAM IF NOT EXISTS s_analog_1h WATERMARK 5m TRIGGER WINDOW_CLOSE
 INTO bms_agg.st_analog_1h AS
 SELECT _wstart AS ts,
        AVG(val) AS avg_val,
@@ -51,11 +54,11 @@ SELECT _wstart AS ts,
        COUNT(*) AS cnt
 FROM bms_raw.st_analog
 WHERE (q & 1) = 0 AND (q & 2) = 0 AND (q & 4) = 0 AND (q & 64) = 0 AND (q & 256) = 0
-PARTITION BY tbname, project_id, point_id
+PARTITION BY project_id, point_id
 INTERVAL(1h);
 
 -- 累计量：15 分钟
-CREATE STREAM IF NOT EXISTS bms_agg.s_accum_15m WATERMARK 5m TRIGGER WINDOW_CLOSE
+CREATE STREAM IF NOT EXISTS s_accum_15m WATERMARK 5m TRIGGER WINDOW_CLOSE
 INTO bms_agg.st_accum_15m AS
 SELECT _wstart AS ts,
        FIRST(val) AS first_val,
@@ -65,11 +68,11 @@ SELECT _wstart AS ts,
        COUNT(*) AS cnt
 FROM bms_raw.st_accum
 WHERE (q & 1) = 0 AND (q & 2) = 0 AND (q & 4) = 0 AND (q & 64) = 0 AND (q & 256) = 0
-PARTITION BY tbname, project_id, point_id
+PARTITION BY project_id, point_id
 INTERVAL(15m);
 
 -- 累计量：1 小时
-CREATE STREAM IF NOT EXISTS bms_agg.s_accum_1h WATERMARK 5m TRIGGER WINDOW_CLOSE
+CREATE STREAM IF NOT EXISTS s_accum_1h WATERMARK 5m TRIGGER WINDOW_CLOSE
 INTO bms_agg.st_accum_1h AS
 SELECT _wstart AS ts,
        FIRST(val) AS first_val,
@@ -79,5 +82,5 @@ SELECT _wstart AS ts,
        COUNT(*) AS cnt
 FROM bms_raw.st_accum
 WHERE (q & 1) = 0 AND (q & 2) = 0 AND (q & 4) = 0 AND (q & 64) = 0 AND (q & 256) = 0
-PARTITION BY tbname, project_id, point_id
+PARTITION BY project_id, point_id
 INTERVAL(1h);

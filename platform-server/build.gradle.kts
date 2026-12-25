@@ -38,6 +38,9 @@ dependencies {
     implementation(libs.mybatis.plus.jsqlparser)
     implementation(libs.flyway.core)
     runtimeOnly(libs.flyway.database.postgresql)
+    // 运行期数据库驱动：此前仅在 testImplementation 中声明，容器化后启动会因缺少驱动失败
+    runtimeOnly(libs.postgresql)
+    runtimeOnly(libs.taos.jdbc.driver)
     implementation(libs.mapstruct)
     annotationProcessor(libs.mapstruct.processor)
     implementation(libs.json.schema.validator)

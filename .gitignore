@@ -43,3 +43,6 @@ deploy/compose/data/
 # 压测本地配置与结果（T70）
 perf/perf.local.json
 perf/results/
+
+# 本地体验部署的构建产物（deploy/local/artifacts 由宿主 gradle 构建后复制）
+deploy/local/artifacts/

@@ -24,7 +24,9 @@ public class RealtimeWebSocketConfiguration implements WebSocketMessageBrokerCon
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        registry.addEndpoint("/ws");
+        // 前端经 Nginx 同域访问，但容器内后端看到的 Host 与浏览器 Origin 不同，
+        // 必须显式放行来源，否则握手返回 403；生产可改为具体域名。
+        registry.addEndpoint("/ws").setAllowedOriginPatterns("*");
     }
 
     @Override
