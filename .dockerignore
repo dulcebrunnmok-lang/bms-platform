@@ -1,0 +1,20 @@
+# Docker 构建上下文排除项（T71）
+.git
+.gitignore
+.gradle
+.idea
+.vscode
+**/build
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+deploy/compose/data
+deploy/compose/.env
+deploy/certs
+perf/.venv
+perf/results
+docs
+*.log

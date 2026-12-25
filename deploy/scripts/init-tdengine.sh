@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
-# 初始化 TDengine 数据库与超级表（任务 T03，domain-model 第 10 节）
+# 初始化 TDengine 数据库与超级表（任务 T03；T71 支持指定 compose 文件）
 #
 # 可重复执行：每次都完整执行 init-tdengine.sql，SQL 中全部使用 IF NOT EXISTS。
-# 前置条件：docker compose -f deploy/compose/docker-compose.dev.yml up -d 已启动 tdengine。
+# 前置条件：tdengine 容器已启动。
 #
-# 说明：降采样超级表在此创建；流计算（WATERMARK 5m 等）由 T05 提供，不在本任务范围。
+# 环境变量：
+#   COMPOSE_FILE   默认 deploy/compose/docker-compose.dev.yml
+#   ENV_FILE       可选，传给 docker compose --env-file（生产部署使用）
+#   TAOS_USER      TDengine 用户，默认 root
+#   TAOS_PASSWORD  TDengine 密码，默认 taosdata
+#
+# 示例（生产）：
+#   COMPOSE_FILE=deploy/compose/docker-compose.lite.yml ENV_FILE=deploy/compose/.env \
+#     TAOS_PASSWORD=xxx bash deploy/scripts/init-tdengine.sh
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-COMPOSE_FILE="deploy/compose/docker-compose.dev.yml"
+COMPOSE_FILE="${COMPOSE_FILE:-deploy/compose/docker-compose.dev.yml}"
+ENV_FILE="${ENV_FILE:-}"
+TAOS_USER="${TAOS_USER:-root}"
+TAOS_PASSWORD="${TAOS_PASSWORD:-taosdata}"
 SQL_FILE="deploy/tdengine/init-tdengine.sql"
 STREAM_FILE="deploy/tdengine/streams.sql"
 
@@ -20,10 +31,20 @@ for file in "$SQL_FILE" "$STREAM_FILE"; do
   fi
 done
 
+COMPOSE=(docker compose)
+if [ -n "$ENV_FILE" ]; then
+  COMPOSE+=(--env-file "$ENV_FILE")
+fi
+COMPOSE+=(-f "$COMPOSE_FILE")
+
+taos_exec() {
+  "${COMPOSE[@]}" exec -T tdengine taos -u"$TAOS_USER" -p"$TAOS_PASSWORD" "$@"
+}
+
 echo "等待 tdengine 就绪…"
 ready=0
-for _ in $(seq 1 30); do
-  if docker compose -f "$COMPOSE_FILE" exec -T tdengine taos -s "show databases;" >/dev/null 2>&1; then
+for _ in $(seq 1 60); do
+  if taos_exec -s "show databases;" >/dev/null 2>&1; then
     ready=1
     break
   fi
@@ -31,20 +52,20 @@ for _ in $(seq 1 30); do
 done
 
 if [ "$ready" -ne 1 ]; then
-  echo "tdengine 未就绪，请先启动：docker compose -f $COMPOSE_FILE up -d" >&2
+  echo "tdengine 未就绪，请先启动：docker compose -f $COMPOSE_FILE up -d tdengine" >&2
   exit 1
 fi
 
 echo "执行 $SQL_FILE"
-docker compose -f "$COMPOSE_FILE" exec -T tdengine taos <"$SQL_FILE"
+taos_exec <"$SQL_FILE"
 
 echo "执行 $STREAM_FILE"
-docker compose -f "$COMPOSE_FILE" exec -T tdengine taos <"$STREAM_FILE"
+taos_exec <"$STREAM_FILE"
 
 echo "校验：数据库、超级表与流"
-docker compose -f "$COMPOSE_FILE" exec -T tdengine taos -s "show databases;"
-docker compose -f "$COMPOSE_FILE" exec -T tdengine taos -s "show bms_raw.stables;"
-docker compose -f "$COMPOSE_FILE" exec -T tdengine taos -s "show bms_agg.stables;"
-docker compose -f "$COMPOSE_FILE" exec -T tdengine taos -s "show bms_agg.streams;"
+taos_exec -s "show databases;"
+taos_exec -s "show bms_raw.stables;"
+taos_exec -s "show bms_agg.stables;"
+taos_exec -s "show bms_agg.streams;"
 
 echo "初始化完成（脚本可重复执行）"
