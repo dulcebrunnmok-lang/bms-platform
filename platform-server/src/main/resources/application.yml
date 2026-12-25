@@ -86,6 +86,10 @@ bms:
       # 解析碳排放因子时匹配的电网区域，为空表示不限制（energy-calculation.md 8.2）
       grid-region: ${BMS_ENERGY_GRID_REGION:}
       scheduler-enabled: ${BMS_ENERGY_SCHEDULER_ENABLED:true}
+  graphic:
+    # 上传文件目录（一期本地磁盘，T71 前替换为 MinIO）
+    file-dir: ${BMS_GRAPHIC_FILE_DIR:./data/files}
+    max-file-size: 20MB
   tenant:
     # 不参与多租户过滤的表（Flyway 历史表）；业务表一律带 project_id，不要在此添加。
     # IAM 表例外：登录/刷新阶段没有 X-Project-Id，且 /me 需要跨项目查询，
@@ -93,6 +97,7 @@ bms:
     # project 是租户根表，自身没有 project_id 列。
     # tag_def / brick_mapping / unit_def 是全局字典（tag_def 的 project_id 为空表示内置），
     # 由 SQL 显式过滤 project_id = 当前项目 OR IS NULL。
+    # symbol 同理：project_id 为空表示内置图元（T54），由 SymbolService 显式过滤。
     ignored-tables: >-
       flyway_schema_history,
       project,
@@ -101,6 +106,7 @@ bms:
       unit_def,
       equip_template,
       tag_name_rule,
+      symbol,
       iam_user,
       iam_role,
       iam_permission,

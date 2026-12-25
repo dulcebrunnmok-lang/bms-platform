@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bms.local/contracts/schemas/graphic.content.schema.json",
+  "title": "graphic.draft_content / graphic.published_content",
+  "description": "组态画面内容（domain-model 9.4）。自定义画面直接绑定 pointId；模板画面绑定 semanticKey，运行时由服务端按 equipId 解析成具体点位。",
+  "type": "object",
+  "required": ["width", "height", "elements"],
+  "properties": {
+    "width": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "画布宽度（像素）。"
+    },
+    "height": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "画布高度（像素）。"
+    },
+    "background": {
+      "type": "object",
+      "description": "背景样式，如 {\"color\":\"#ffffff\"}。",
+      "additionalProperties": true
+    },
+    "elements": {
+      "type": "array",
+      "description": "图元列表；id 在同一画面内唯一。",
+      "items": {
+        "type": "object",
+        "required": ["id", "type"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "type": {
+            "type": "string",
+            "enum": ["SYMBOL", "TEXT", "RECT", "LINE", "IMAGE", "GROUP"]
+          },
+          "symbolCode": {
+            "type": "string",
+            "description": "type=SYMBOL 时引用图元库的 code。"
+          },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "width": { "type": "number" },
+          "height": { "type": "number" },
+          "rotation": { "type": "number" },
+          "text": { "type": "string" },
+          "style": { "type": "object", "additionalProperties": true },
+          "imageFileId": {
+            "type": "string",
+            "pattern": "^[0-9]+$",
+            "description": "type=IMAGE 时引用 /files 上传的文件 ID。"
+          },
+          "bindings": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/binding" }
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "binding": {
+      "type": "object",
+      "description": "同一图元上 property 唯一；pointId 与 semanticKey 二选一。",
+      "properties": {
+        "pointId": { "type": "string", "pattern": "^[0-9]+$" },
+        "semanticKey": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+        "property": {
+          "type": "string",
+          "enum": ["value", "state", "color", "visible", "rotation", "level", "flow"],
+          "default": "value"
+        }
+      },
+      "oneOf": [
+        { "required": ["pointId"] },
+        { "required": ["semanticKey"] }
+      ],
+      "additionalProperties": true
+    }
+  }
+}
