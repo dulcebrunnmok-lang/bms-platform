@@ -38,4 +38,21 @@ public class AssetPointLookup implements PointLookup {
                         entity.getValueType() == null ? null : entity.getValueType().name(), entity.getUnit()))
                 .toList();
     }
+
+    @Override
+    public List<PointRef> findBySemanticKeys(long projectId, Collection<String> semanticKeys) {
+        if (semanticKeys == null || semanticKeys.isEmpty()) {
+            return List.of();
+        }
+        return pointMapper.selectList(Wrappers.lambdaQuery(PointEntity.class)
+                        .eq(PointEntity::getProjectId, projectId)
+                        .eq(PointEntity::getDeleted, false)
+                        .in(PointEntity::getSemanticKey, semanticKeys)
+                        .select(PointEntity::getId, PointEntity::getSpaceId, PointEntity::getValueType,
+                                PointEntity::getUnit))
+                .stream()
+                .map(entity -> new PointRef(entity.getId(), entity.getSpaceId(),
+                        entity.getValueType() == null ? null : entity.getValueType().name(), entity.getUnit()))
+                .toList();
+    }
 }

@@ -91,6 +91,12 @@ const router = createRouter({
           meta: { title: '策略联动', permission: 'strategy:schedule:read' },
         },
         {
+          path: 'reports',
+          name: 'reports',
+          component: () => import('@/modules/report/views/ReportView.vue'),
+          meta: { title: '报表', permission: 'rpt:report:read' },
+        },
+        {
           path: 'forbidden',
           name: 'forbidden',
           component: () => import('@/modules/system/views/ForbiddenView.vue'),

@@ -13,4 +13,9 @@ public interface PointLookup {
 
     /** 按 ID 批量读取项目内未删除的点位；不存在的 ID 直接忽略。 */
     List<PointRef> findByIds(long projectId, Collection<Long> pointIds);
+
+    /** 按语义键批量读取项目内未删除的点位（报表按运行状态点位统计运行时长）。 */
+    default List<PointRef> findBySemanticKeys(long projectId, Collection<String> semanticKeys) {
+        return List.of();
+    }
 }

@@ -1,0 +1,321 @@
+openapi: 3.1.0
+info:
+  title: BMS Platform · 报表接口（M11）
+  version: 1.0.0
+  description: |
+    报表模板（能耗日报/月报/年报、告警统计、运行时长）、异步生成、报表列表与 Excel/PDF 导出。
+    能耗报表与 POST /energy/query 使用同一汇总服务，月报数据必须与查询接口一致。
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Report
+    description: 报表模板与生成结果。
+
+paths:
+  /report-templates:
+    get:
+      tags: [Report]
+      summary: 报表模板列表
+      operationId: listReportTemplates
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      responses:
+        '200':
+          description: 模板列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReportTemplate'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+    post:
+      tags: [Report]
+      summary: 创建报表模板
+      operationId: createReportTemplate
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportTemplateUpsert'
+      responses:
+        '201':
+          description: 已创建。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /report-templates/builtin:
+    post:
+      tags: [Report]
+      summary: 初始化内置模板（幂等）
+      operationId: initBuiltinReportTemplates
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      responses:
+        '200':
+          description: 模板列表。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReportTemplate'
+
+  /report-templates/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    put:
+      tags: [Report]
+      summary: 修改报表模板
+      operationId: updateReportTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportTemplateUpsert'
+      responses:
+        '200':
+          description: 已修改。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportTemplate'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    delete:
+      tags: [Report]
+      summary: 删除报表模板
+      operationId: deleteReportTemplate
+      responses:
+        '204':
+          description: 已删除。
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /reports:generate:
+    post:
+      tags: [Report]
+      summary: 异步生成报表
+      operationId: generateReport
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportGenerateRequest'
+      responses:
+        '202':
+          description: 已受理，返回任务 ID 与报表 ID。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportGenerateResponse'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /reports:
+    get:
+      tags: [Report]
+      summary: 已生成报表列表
+      operationId: listReports
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+        - $ref: './common.yaml#/components/parameters/PageQuery'
+        - $ref: './common.yaml#/components/parameters/SizeQuery'
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [ENERGY_DAILY, ENERGY_MONTHLY, ENERGY_YEARLY, ALARM_STAT, RUNTIME_DURATION]
+      responses:
+        '200':
+          description: 分页结果。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportPage'
+
+  /reports/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Report]
+      summary: 报表详情（含列与行）
+      operationId: getReport
+      responses:
+        '200':
+          description: 报表。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /reports/{id}/export:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Report]
+      summary: 导出报表
+      operationId: exportReport
+      parameters:
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [XLSX, PDF]
+            default: XLSX
+      responses:
+        '200':
+          description: 报表文件。
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      $ref: './common.yaml#/components/securitySchemes/bearerAuth'
+  parameters:
+    PathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: './common.yaml#/components/schemas/Id'
+  schemas:
+    ReportTemplate:
+      type: object
+      required: [id, name, kind, enabled, params, version]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [ENERGY_DAILY, ENERGY_MONTHLY, ENERGY_YEARLY, ALARM_STAT, RUNTIME_DURATION]
+        cronExpr:
+          type: [string, 'null']
+          description: Spring 6 段 cron；为空表示不自动生成。
+        enabled:
+          type: boolean
+        params:
+          type: object
+          additionalProperties: true
+        version:
+          type: integer
+
+    ReportTemplateUpsert:
+      type: object
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+          maxLength: 128
+        kind:
+          type: string
+          enum: [ENERGY_DAILY, ENERGY_MONTHLY, ENERGY_YEARLY, ALARM_STAT, RUNTIME_DURATION]
+        cronExpr:
+          type: string
+          maxLength: 64
+        enabled:
+          type: boolean
+          default: true
+        params:
+          type: object
+          additionalProperties: true
+        version:
+          type: integer
+
+    ReportGenerateRequest:
+      type: object
+      required: [templateId]
+      properties:
+        templateId:
+          $ref: './common.yaml#/components/schemas/Id'
+        periodStart:
+          type: string
+          format: date
+        periodEnd:
+          type: string
+          format: date
+
+    ReportGenerateResponse:
+      type: object
+      required: [reportId, taskId]
+      properties:
+        reportId:
+          $ref: './common.yaml#/components/schemas/Id'
+        taskId:
+          $ref: './common.yaml#/components/schemas/Id'
+
+    ReportSummary:
+      type: object
+      required: [id, name, kind, periodStart, periodEnd, status]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [ENERGY_DAILY, ENERGY_MONTHLY, ENERGY_YEARLY, ALARM_STAT, RUNTIME_DURATION]
+        periodStart:
+          type: string
+          format: date
+        periodEnd:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [PENDING, RUNNING, SUCCEEDED, FAILED]
+        error:
+          type: [string, 'null']
+        generatedAt:
+          $ref: './common.yaml#/components/schemas/DateTime'
+
+    ReportPage:
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageMetadata'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ReportSummary'
+
+    Report:
+      allOf:
+        - $ref: '#/components/schemas/ReportSummary'
+        - type: object
+          properties:
+            content:
+              type: object
+              additionalProperties: true
+              description: 列、行与汇总；由服务端生成。
