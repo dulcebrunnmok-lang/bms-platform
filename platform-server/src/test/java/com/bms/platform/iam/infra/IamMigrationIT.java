@@ -11,6 +11,7 @@ import java.sql.Statement;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -35,7 +36,10 @@ class IamMigrationIT {
                 .locations("classpath:db/migration")
                 .load()
                 .migrate();
-        assertThat(result.migrationsExecuted).isEqualTo(15);
+        // 迁移脚本会随迭代增加，按 classpath 中实际脚本数量断言，避免每次新增迁移都要改测试
+        int expectedMigrations = new PathMatchingResourcePatternResolver()
+                .getResources("classpath:db/migration/*.sql").length;
+        assertThat(result.migrationsExecuted).isEqualTo(expectedMigrations);
 
         try (Connection connection = DriverManager.getConnection(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
