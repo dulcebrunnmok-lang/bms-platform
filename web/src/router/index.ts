@@ -103,6 +103,36 @@ const router = createRouter({
           meta: { title: '系统运维', permission: 'ops:gateway:read' },
         },
         {
+          path: 'assets',
+          name: 'assets',
+          component: () => import('@/modules/asset/views/AssetsView.vue'),
+          meta: { title: '空间与设备', permission: 'ast:space:read' },
+        },
+        {
+          path: 'assets/gateways',
+          name: 'asset-gateways',
+          component: () => import('@/modules/asset/views/GatewaysView.vue'),
+          meta: { title: '采集配置', permission: 'ast:gateway:read' },
+        },
+        {
+          path: 'system/users',
+          name: 'system-users',
+          component: () => import('@/modules/system/views/UsersView.vue'),
+          meta: { title: '用户管理', permission: 'iam:user:read' },
+        },
+        {
+          path: 'system/roles',
+          name: 'system-roles',
+          component: () => import('@/modules/system/views/RolesView.vue'),
+          meta: { title: '角色权限', permission: 'iam:role:read' },
+        },
+        {
+          path: 'system/audit',
+          name: 'system-audit',
+          component: () => import('@/modules/system/views/AuditLogsView.vue'),
+          meta: { title: '审计日志', permission: 'iam:audit:read' },
+        },
+        {
           path: 'forbidden',
           name: 'forbidden',
           component: () => import('@/modules/system/views/ForbiddenView.vue'),

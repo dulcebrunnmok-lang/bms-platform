@@ -1,13 +1,58 @@
 :root {
-  --bms-border: #e5e7eb;
-  --bms-text: #111827;
-  --bms-text-secondary: #6b7280;
+  /* 品牌色与语义色 */
+  --bms-primary: #2563eb;
+  --bms-primary-hover: #1d4ed8;
+  --bms-primary-soft: #eff6ff;
+  --bms-success: #16a34a;
+  --bms-success-soft: #ecfdf5;
+  --bms-warning: #d97706;
+  --bms-warning-soft: #fffbeb;
+  --bms-danger: #dc2626;
+  --bms-danger-soft: #fef2f2;
+
+  /* 文本与背景 */
+  --bms-text: #0f172a;
+  --bms-text-secondary: #64748b;
+  --bms-text-muted: #94a3b8;
+  --bms-border: #e2e8f0;
+  --bms-border-strong: #cbd5e1;
   --bms-bg: #ffffff;
-  --bms-bg-muted: #f9fafb;
+  --bms-bg-muted: #f1f5f9;
+  --bms-bg-sidebar: #0b1220;
+  --bms-bg-sidebar-hover: #16202f;
+  --bms-text-sidebar: #94a3b8;
+
+  /* 形状与阴影 */
+  --bms-radius: 10px;
+  --bms-radius-sm: 6px;
+  --bms-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --bms-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+
+  /* Element Plus 主题对齐 */
+  --el-color-primary: #2563eb;
+  --el-color-primary-light-3: #5b8def;
+  --el-color-primary-light-5: #93b4f5;
+  --el-color-primary-light-7: #c7d9fa;
+  --el-color-primary-light-8: #dbe6fc;
+  --el-color-primary-light-9: #eff6ff;
+  --el-color-primary-dark-2: #1d4ed8;
+  --el-border-radius-base: 8px;
+  --el-font-size-base: 13px;
+  --el-text-color-primary: #0f172a;
+  --el-text-color-regular: #475569;
+  --el-border-color: #e2e8f0;
+  --el-border-color-light: #e2e8f0;
+  --el-fill-color-blank: #ffffff;
 }
 
 * {
   box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
 }
 
 body {
@@ -16,5 +61,131 @@ body {
     'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 14px;
   color: var(--bms-text);
+  background: var(--bms-bg-muted);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--bms-primary);
+  text-decoration: none;
+}
+
+/* ---- 页面骨架 ---- */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.page-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--bms-text-secondary);
+}
+
+.panel {
   background: var(--bms-bg);
+  border: 1px solid var(--bms-border);
+  border-radius: var(--bms-radius);
+  box-shadow: var(--bms-shadow-sm);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--bms-border);
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.panel-body {
+  padding: 16px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mono {
+  font-family: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  color: var(--bms-text-secondary);
+}
+
+.empty {
+  padding: 24px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--bms-text-muted);
+}
+
+.empty-inline {
+  color: var(--bms-text-muted);
+}
+
+/* ---- Element Plus 细节统一 ---- */
+.el-table {
+  --el-table-border-color: var(--bms-border);
+  --el-table-header-bg-color: #f8fafc;
+  --el-table-header-text-color: #475569;
+  font-size: 13px;
+}
+
+.el-table th.el-table__cell {
+  font-weight: 600;
+}
+
+.el-drawer__header {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--bms-border);
+  font-weight: 600;
+  color: var(--bms-text);
+}
+
+.el-dialog__title {
+  font-weight: 600;
+}
+
+.el-tabs__header {
+  margin-bottom: 12px;
+}
+
+/* ---- 滚动条 ---- */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
 }
