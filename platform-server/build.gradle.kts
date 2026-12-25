@@ -34,6 +34,8 @@ dependencies {
     // JWT（Nimbus）与 @PreAuthorize 权限校验，见 api-design.md 第 2 节
     implementation(libs.spring.boot.starter.oauth2.resource.server)
     implementation(libs.mybatis.plus.spring.boot3.starter)
+    // 多租户 SQL 解析（T04）：MyBatis-Plus 3.5.9+ 拆分的 JSqlParser 模块
+    implementation(libs.mybatis.plus.jsqlparser)
     implementation(libs.flyway.core)
     runtimeOnly(libs.flyway.database.postgresql)
     implementation(libs.mapstruct)
