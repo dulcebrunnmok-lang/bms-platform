@@ -68,6 +68,22 @@ bms:
     # 同一消费者组内多节点竞争消费，一条变化事件只处理一次
     group: alarm
     node-id: ${BMS_ALARM_NODE_ID:}
+  energy:
+    calculation:
+      # 小时用量写入 TDengine bms_agg.st_energy_1h；读取原始读数复用 M05 的只读连接
+      timeseries:
+        jdbc-url: ${BMS_TIMESERIES_JDBC_URL:jdbc:TAOS-RS://localhost:6041/bms_raw}
+        username: ${BMS_TIMESERIES_USERNAME:root}
+        password: ${BMS_TIMESERIES_PASSWORD:taosdata}
+      # 缺失超过 7 天不自动补齐（energy-calculation.md 5.1）
+      max-gap-hours: 168
+      profile-weeks: 4
+      min-profile-weeks: 2
+      read-margin-hours: 2
+      recompute-batch-size: 50
+      recompute-claim-timeout: 10m
+      lock-ttl: 30m
+      scheduler-enabled: ${BMS_ENERGY_SCHEDULER_ENABLED:true}
   tenant:
     # 不参与多租户过滤的表（Flyway 历史表）；业务表一律带 project_id，不要在此添加。
     # IAM 表例外：登录/刷新阶段没有 X-Project-Id，且 /me 需要跨项目查询，

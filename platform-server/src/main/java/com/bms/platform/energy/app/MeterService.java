@@ -8,6 +8,7 @@ import com.bms.platform.energy.app.view.MeterView;
 import com.bms.platform.energy.app.view.RatioView;
 import com.bms.platform.energy.app.view.ReplacementView;
 import com.bms.platform.energy.domain.MeterRules;
+import com.bms.platform.energy.domain.VirtualMeterFormula;
 import com.bms.platform.energy.infra.entity.MeterEntity;
 import com.bms.platform.energy.infra.entity.MeterRatioEntity;
 import com.bms.platform.energy.infra.entity.MeterReplacementEntity;
@@ -265,8 +266,8 @@ public class MeterService {
             } catch (IllegalArgumentException ex) {
                 throw invalid(ex.getMessage());
             }
-        } else if (command.formula() == null || command.formula().isBlank()) {
-            throw invalid("虚拟表必须提供计算公式");
+        } else {
+            validateFormula(projectId, command, current);
         }
         if (command.parentId() != null) {
             require(projectId, command.parentId());
@@ -280,6 +281,41 @@ public class MeterService {
             } catch (IllegalArgumentException ex) {
                 throw invalid(ex.getMessage());
             }
+        }
+    }
+
+    /**
+     * 虚拟表公式校验（energy-calculation.md 第 6 节）：语法、引用存在性、循环引用。
+     */
+    private void validateFormula(long projectId, EnergyCommands.MeterCommand command, MeterEntity current) {
+        if (command.formula() == null || command.formula().isBlank()) {
+            throw invalid("虚拟表必须提供计算公式");
+        }
+        try {
+            VirtualMeterFormula.parse(command.formula());
+        } catch (IllegalArgumentException ex) {
+            throw invalid(ex.getMessage());
+        }
+        List<MeterEntity> meters = meterMapper.selectList(new QueryWrapper<MeterEntity>()
+                .eq("project_id", projectId).eq("deleted", false));
+        java.util.Set<String> codes = new java.util.HashSet<>();
+        Map<String, String> formulas = new LinkedHashMap<>();
+        for (MeterEntity meter : meters) {
+            codes.add(meter.code);
+            if ("VIRTUAL".equals(meter.meterKind) && meter.formula != null && !meter.formula.isBlank()
+                    && (current == null || !meter.id.equals(current.id))) {
+                formulas.put(meter.code, meter.formula);
+            }
+        }
+        for (String code : VirtualMeterFormula.referencedCodes(command.formula())) {
+            if (!codes.contains(code)) {
+                throw invalid("公式引用的计量表不存在：" + code);
+            }
+        }
+        try {
+            VirtualMeterFormula.requireNoCycle(command.code().trim(), command.formula(), formulas);
+        } catch (IllegalArgumentException ex) {
+            throw invalid(ex.getMessage());
         }
     }
 

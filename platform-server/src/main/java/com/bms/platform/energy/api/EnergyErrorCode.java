@@ -17,7 +17,8 @@ public enum EnergyErrorCode implements ErrorCode {
     TENANT_INVALID("NRG-007", HttpStatus.UNPROCESSABLE_ENTITY, "租户信息不合法"),
     CARBON_INVALID("NRG-008", HttpStatus.UNPROCESSABLE_ENTITY, "碳排放因子不合法"),
     SETTLEMENT_NOT_FOUND("NRG-009", HttpStatus.NOT_FOUND, "日结算不存在"),
-    SETTLEMENT_ADJUSTED("NRG-010", HttpStatus.UNPROCESSABLE_ENTITY, "该日结算已人工修正");
+    SETTLEMENT_ADJUSTED("NRG-010", HttpStatus.UNPROCESSABLE_ENTITY, "该日结算已人工修正"),
+    SETTLEMENT_INVALID("NRG-011", HttpStatus.UNPROCESSABLE_ENTITY, "日结算修正不合法");
 
     private final String code;
     private final HttpStatus status;

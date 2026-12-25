@@ -121,6 +121,31 @@ public final class TdengineSqlBuilder {
                 + RAW_DB + '.' + rawStable(family) + " WHERE tbname = ?";
     }
 
+    /** 单表小时用量子表名：e_{meterId}（domain-model.md 10.3）。 */
+    public static String energyChildTable(long meterId) {
+        return "e_" + meterId;
+    }
+
+    /** 小时用量写入：标签为 project_id、meter_id。 */
+    public static String insertEnergyHourly(long meterId, int rows) {
+        StringBuilder sql = new StringBuilder(64 + rows * 16)
+                .append("INSERT INTO ").append(AGG_DB).append('.').append(energyChildTable(meterId))
+                .append(" USING ").append(AGG_DB).append(".st_energy_1h TAGS (?, ?) VALUES ");
+        for (int i = 0; i < rows; i++) {
+            if (i > 0) {
+                sql.append(", ");
+            }
+            sql.append("(?, ?, ?)");
+        }
+        return sql.toString();
+    }
+
+    /** 小时用量查询：用 tbname 过滤，避免访问不存在的子表报错。 */
+    public static String selectEnergyHourly() {
+        return "SELECT ts, usage, q FROM " + AGG_DB + ".st_energy_1h"
+                + " WHERE tbname = ? AND ts >= ? AND ts < ? ORDER BY ts";
+    }
+
     /** 日聚合写入（应用按时区计算，修订 A2）。 */
     public static String insertAnalogDaily(long pointId, int rows) {
         StringBuilder sql = new StringBuilder(64 + rows * 20)

@@ -1,6 +1,7 @@
 package com.bms.platform.timeseries.api;
 
 import com.bms.platform.timeseries.infra.InMemoryRecomputeQueue;
+import com.bms.platform.timeseries.infra.TdengineEnergyUsageStore;
 import com.bms.platform.timeseries.infra.TdengineTimeSeriesRepository;
 import javax.sql.DataSource;
 
@@ -21,5 +22,14 @@ public final class TimeSeriesRepositoryFactory {
      */
     public static TimeSeriesRepository readOnly(DataSource dataSource) {
         return new TdengineTimeSeriesRepository(dataSource, new InMemoryRecomputeQueue());
+    }
+
+    /**
+     * 单表小时用量的读写（M08 能耗计算）。
+     *
+     * <p>与 {@link TimeSeriesRepository} 分开装配，避免 M05 的只读连接被误用于写能耗结果。
+     */
+    public static EnergyUsageStore energyUsageStore(DataSource dataSource) {
+        return new TdengineEnergyUsageStore(dataSource);
     }
 }
