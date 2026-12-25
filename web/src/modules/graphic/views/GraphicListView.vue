@@ -12,7 +12,33 @@
         </select>
       </label>
       <span class="hint">共 {{ total }} 张</span>
+      <span class="spacer" />
+      <button v-if="canWrite" type="button" class="primary" @click="creating = !creating">
+        {{ creating ? '收起' : '新建画面' }}
+      </button>
     </header>
+
+    <form v-if="creating" class="create-panel" @submit.prevent="create">
+      <label class="field">
+        <span>名称</span>
+        <input v-model.trim="form.name" type="text" required maxlength="128" />
+      </label>
+      <label class="field">
+        <span>类型</span>
+        <select v-model="form.kind">
+          <option value="CUSTOM">自定义画面</option>
+          <option value="EQUIP_TEMPLATE">设备模板画面</option>
+          <option value="FLOOR_PLAN">楼层平面图</option>
+        </select>
+      </label>
+      <label v-if="form.kind === 'EQUIP_TEMPLATE'" class="field">
+        <span>设备类型</span>
+        <input v-model.trim="form.equipType" type="text" placeholder="如 ahu / doas / chiller" />
+      </label>
+      <button type="submit" class="primary" :disabled="creatingSaving">
+        {{ creatingSaving ? '创建中…' : '创建并编辑' }}
+      </button>
+    </form>
 
     <p v-if="errorMessage != null" class="page-error" role="alert">{{ errorMessage }}</p>
     <p v-if="notice != null" class="page-notice" role="status">{{ notice }}</p>
@@ -40,6 +66,13 @@
               <RouterLink class="link" :to="{ name: 'graphic-runtime', params: { id: item.id } }">
                 打开
               </RouterLink>
+              <RouterLink
+                v-if="canWrite"
+                class="link"
+                :to="{ name: 'graphic-editor', params: { id: item.id } }"
+              >
+                编辑
+              </RouterLink>
               <button
                 v-if="canWrite"
                 type="button"
@@ -65,14 +98,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
 
 import { graphicApi, type Graphic, type GraphicKind } from '@/api/graphics'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
+
+const router = useRouter()
 
 const graphics = ref<Graphic[]>([])
 
@@ -87,6 +122,12 @@ const errorMessage = ref<string | null>(null)
 const notice = ref<string | null>(null)
 
 const publishingId = ref<string | null>(null)
+
+const creating = ref(false)
+
+const creatingSaving = ref(false)
+
+const form = reactive({ name: '', kind: 'CUSTOM' as GraphicKind, equipType: '' })
 
 const canWrite = computed(() => auth.hasPermission('gfx:graphic:write'))
 
@@ -115,6 +156,33 @@ async function reload(): Promise<void> {
     errorMessage.value = toMessage(error)
   } finally {
     loading.value = false
+  }
+}
+
+async function create(): Promise<void> {
+  if (form.name === '') {
+    errorMessage.value = '画面名称不能为空'
+    return
+  }
+  if (form.kind === 'EQUIP_TEMPLATE' && form.equipType === '') {
+    errorMessage.value = '模板画面必须指定设备类型'
+    return
+  }
+  creatingSaving.value = true
+  errorMessage.value = null
+  notice.value = null
+  try {
+    const created = await graphicApi.create({
+      name: form.name,
+      kind: form.kind,
+      equipType: form.kind === 'EQUIP_TEMPLATE' ? form.equipType : null,
+    })
+    creating.value = false
+    await router.push({ name: 'graphic-editor', params: { id: created.id } })
+  } catch (error) {
+    errorMessage.value = toMessage(error)
+  } finally {
+    creatingSaving.value = false
   }
 }
 
@@ -198,6 +266,57 @@ function toMessage(error: unknown): string {
 .hint {
   font-size: 12px;
   color: var(--bms-text-secondary);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.primary {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid #2563eb;
+  border-radius: 4px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.primary:disabled {
+  border-color: #93c5fd;
+  background: #93c5fd;
+  cursor: not-allowed;
+}
+
+.create-panel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--bms-border);
+  border-radius: 6px;
+  background: var(--bms-bg);
+}
+
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--bms-text-secondary);
+}
+
+.field input,
+.field select {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--bms-border);
+  border-radius: 4px;
+  background: var(--bms-bg);
+  color: var(--bms-text);
+  font-size: 12px;
 }
 
 .page-error,

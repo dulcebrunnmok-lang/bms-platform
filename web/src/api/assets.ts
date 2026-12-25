@@ -13,6 +13,8 @@ export type Channel = AssetsComponents['schemas']['Channel']
 
 export type FieldDevice = AssetsComponents['schemas']['FieldDevice']
 
+export type EquipTemplate = AssetsComponents['schemas']['EquipTemplate']
+
 export interface Page<T> {
   items: T[]
   total: number
@@ -70,6 +72,11 @@ export const assetApi = {
 
   getPoint(id: string): Promise<Point> {
     return apiRequest<Point>(`/api/v1/points/${id}`)
+  },
+
+  /** 设备模板字典（用于模板画面的语义键提示）。 */
+  listEquipTemplates(equipType?: string): Promise<EquipTemplate[]> {
+    return apiRequest<EquipTemplate[]>('/api/v1/equip-templates', { query: { equipType } })
   },
 
   async listGateways(): Promise<Gateway[]> {

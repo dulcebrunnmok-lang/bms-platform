@@ -55,6 +55,12 @@ const router = createRouter({
           meta: { title: '组态运行态', permission: 'gfx:graphic:read' },
         },
         {
+          path: 'graphics/:id/edit',
+          name: 'graphic-editor',
+          component: () => import('@/modules/graphic/views/GraphicEditorView.vue'),
+          meta: { title: '组态编辑器', permission: 'gfx:graphic:write' },
+        },
+        {
           path: 'energy',
           name: 'energy-overview',
           component: () => import('@/modules/energy/views/EnergyOverviewView.vue'),

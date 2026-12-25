@@ -23,6 +23,22 @@ export interface GraphicQuery {
   size?: number
 }
 
+/** 创建 / 修改画面的请求体（graphics.yaml GraphicUpsert）。 */
+export interface GraphicUpsert {
+  name: string
+  kind: GraphicKind
+  equipType?: string | null
+  draftContent?: Record<string, unknown>
+  version?: number
+}
+
+function newIdempotencyKey(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID()
+  }
+  return `gfx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
 
 /** 画面图片的下载地址（<image> 标签不能走 apiRequest，需要与 API 同源前缀）。 */
@@ -45,6 +61,19 @@ export const graphicApi = {
 
   get(id: string): Promise<Graphic> {
     return apiRequest<Graphic>(`/api/v1/graphics/${id}`)
+  },
+
+  create(input: GraphicUpsert): Promise<Graphic> {
+    return apiRequest<Graphic>('/api/v1/graphics', {
+      method: 'POST',
+      body: input,
+      headers: { 'Idempotency-Key': newIdempotencyKey() },
+    })
+  },
+
+  /** 保存草稿；version 用于乐观锁，冲突时服务端返回 422。 */
+  update(id: string, input: GraphicUpsert): Promise<Graphic> {
+    return apiRequest<Graphic>(`/api/v1/graphics/${id}`, { method: 'PUT', body: input })
   },
 
   publish(id: string): Promise<Graphic> {
