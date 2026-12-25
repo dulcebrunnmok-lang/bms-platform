@@ -93,4 +93,43 @@ describe('useGraphicEditor', () => {
     editor.cancel()
     expect(editor.content.value.elements[0]?.x).toBe(10)
   })
+
+  it('duplicateSelected_shouldSelectClonesAndSupportUndo', () => {
+    const editor = loadEditor([element({ id: 'a', x: 10 })])
+    editor.select(['a'])
+    editor.duplicateSelected()
+    expect(editor.content.value.elements).toHaveLength(2)
+    expect(editor.selectedIds.value).toEqual(['el-1'])
+    editor.undo()
+    expect(editor.content.value.elements).toHaveLength(1)
+  })
+
+  it('reorder_shouldChangeLayerOrder', () => {
+    const editor = loadEditor([
+      element({ id: 'a' }),
+      element({ id: 'b' }),
+      element({ id: 'c' }),
+    ])
+    editor.select(['a'])
+    editor.reorder('front')
+    expect(editor.content.value.elements.map((item) => item.id)).toEqual(['b', 'c', 'a'])
+    editor.undo()
+    expect(editor.content.value.elements.map((item) => item.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('nudge_shouldMoveSelectionAsSingleHistoryEntry', () => {
+    const editor = loadEditor([element({ id: 'a', x: 10, y: 10 })])
+    editor.select(['a'])
+    editor.nudge(1, 0)
+    editor.nudge(1, 0)
+    expect(editor.content.value.elements[0]?.x).toBe(12)
+    editor.undo()
+    expect(editor.content.value.elements[0]?.x).toBe(11)
+  })
+
+  it('selectAll_shouldSelectEveryElement', () => {
+    const editor = loadEditor([element({ id: 'a' }), element({ id: 'b' })])
+    editor.selectAll()
+    expect(editor.selectedIds.value.sort()).toEqual(['a', 'b'])
+  })
 })

@@ -14,10 +14,12 @@ import {
   addElement as addToContent,
   alignElements,
   createElement,
+  duplicateElements,
   groupElements,
   groupMembers as membersOf,
   patchElementStyle,
   removeElements,
+  reorderElements,
   resizeElement,
   setBinding as setContentBinding,
   setElementAction,
@@ -26,6 +28,7 @@ import {
   updateElement,
   type AlignMode,
   type ElementBox,
+  type ReorderMode,
 } from './editor'
 
 const HISTORY_LIMIT = 100
@@ -238,6 +241,37 @@ export function useGraphicEditor() {
     content.value = resizeElement(content.value, id, box)
   }
 
+  /** 复制选中图元（含绑定与分组），并把选区切到副本上。 */
+  function duplicateSelected(): void {
+    if (selectedIds.value.length === 0) {
+      return
+    }
+    begin()
+    const result = duplicateElements(content.value, selectedIds.value)
+    content.value = result.content
+    selectedIds.value = result.ids
+    commit()
+  }
+
+  function reorder(mode: ReorderMode): void {
+    if (selectedIds.value.length === 0) {
+      return
+    }
+    apply((current) => reorderElements(current, selectedIds.value, mode))
+  }
+
+  /** 方向键微调：一次按键作为一条撤销记录。 */
+  function nudge(dx: number, dy: number): void {
+    if (selectedIds.value.length === 0) {
+      return
+    }
+    apply((current) => translateElements(current, selectedIds.value, dx, dy))
+  }
+
+  function selectAll(): void {
+    select(content.value.elements.map((element) => element.id))
+  }
+
   function setCanvas(patch: Partial<Pick<GraphicContent, 'width' | 'height'>>): void {
     apply((current) => ({ ...current, ...patch }))
   }
@@ -285,6 +319,10 @@ export function useGraphicEditor() {
     ungroup,
     translate,
     resize,
+    duplicateSelected,
+    reorder,
+    nudge,
+    selectAll,
     setCanvas,
     setBackgroundColor,
   }

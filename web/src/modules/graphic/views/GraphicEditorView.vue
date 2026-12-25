@@ -5,22 +5,22 @@
       <h2 class="page-title">{{ meta.name === '' ? '未命名画面' : meta.name }}</h2>
       <span v-if="publishedVersion > 0" class="badge">已发布 v{{ publishedVersion }}</span>
       <span v-if="dirty" class="dirty">未保存</span>
+      <span class="canvas-size">{{ content.width }} × {{ content.height }}</span>
       <span class="spacer" />
-      <button type="button" class="tool-button" :disabled="!canUndo" @click="editor.undo()">
-        撤销
+
+      <button type="button" class="icon-button" title="撤销 (Ctrl+Z)" :disabled="!canUndo" @click="editor.undo()">
+        <ToolIcon name="undo" />
       </button>
-      <button type="button" class="tool-button" :disabled="!canRedo" @click="editor.redo()">
-        重做
+      <button type="button" class="icon-button" title="重做 (Ctrl+Shift+Z)" :disabled="!canRedo" @click="editor.redo()">
+        <ToolIcon name="redo" />
       </button>
+      <span class="divider" />
       <button type="button" class="tool-button" :disabled="saving || loading" @click="save()">
+        <ToolIcon name="save" />
         {{ saving ? '保存中…' : '保存草稿' }}
       </button>
-      <button
-        type="button"
-        class="tool-button"
-        :disabled="!hasContent"
-        @click="previewVisible = true"
-      >
+      <button type="button" class="tool-button" :disabled="!hasContent" @click="previewVisible = true">
+        <ToolIcon name="preview" />
         预览
       </button>
       <button
@@ -29,6 +29,7 @@
         :disabled="publishing || loading || !hasContent"
         @click="publish()"
       >
+        <ToolIcon name="publish" />
         {{ publishing ? '发布中…' : '发布' }}
       </button>
     </header>
@@ -38,90 +39,145 @@
 
     <p v-if="loading" class="placeholder">画面加载中…</p>
 
-    <div v-else class="editor-body">
-      <ElementPalette
-        :symbols="symbols"
-        :prepared="prepared"
-        @add-symbol="addSymbolAtCenter"
-        @add-shape="addShapeAtCenter"
-      />
+    <div v-else class="editor-shell">
+      <aside class="side-panel left">
+        <ElementPalette
+          :symbols="symbols"
+          :prepared="prepared"
+          @add-symbol="addSymbolAtCenter"
+          @add-shape="addShapeAtCenter"
+        />
+      </aside>
 
-      <div class="canvas-area">
+      <div class="canvas-column">
         <div class="editor-toolbar">
-          <span class="toolbar-label">对齐</span>
-          <button
-            v-for="item in ALIGN_BUTTONS"
-            :key="item.mode"
-            type="button"
-            class="tool-button"
-            :disabled="selectedIds.length < 2"
-            @click="editor.align(item.mode)"
-          >
-            {{ item.label }}
-          </button>
+          <div class="tool-group">
+            <span class="group-label">对齐</span>
+            <button
+              v-for="item in ALIGN_BUTTONS"
+              :key="item.mode"
+              type="button"
+              class="icon-button"
+              :title="item.label"
+              :aria-label="item.label"
+              :disabled="selectedIds.length < 2"
+              @click="editor.align(item.mode)"
+            >
+              <ToolIcon :name="item.icon" />
+            </button>
+          </div>
           <span class="divider" />
-          <button
-            type="button"
-            class="tool-button"
-            :disabled="selectedIds.length < 2"
-            @click="editor.group()"
-          >
-            分组
-          </button>
-          <button
-            type="button"
-            class="tool-button"
-            :disabled="selectedIds.length === 0"
-            @click="editor.ungroup()"
-          >
-            取消分组
-          </button>
-          <button
-            type="button"
-            class="tool-button"
-            :disabled="selectedIds.length === 0"
-            @click="editor.removeSelected()"
-          >
-            删除
-          </button>
+          <div class="tool-group">
+            <button
+              type="button"
+              class="icon-button"
+              title="分组 (Ctrl+G)"
+              :disabled="selectedIds.length < 2"
+              @click="editor.group()"
+            >
+              <ToolIcon name="group" />
+            </button>
+            <button
+              type="button"
+              class="icon-button"
+              title="取消分组 (Ctrl+Shift+G)"
+              :disabled="selectedIds.length === 0"
+              @click="editor.ungroup()"
+            >
+              <ToolIcon name="ungroup" />
+            </button>
+          </div>
+          <span class="divider" />
+          <div class="tool-group">
+            <button type="button" class="icon-button" title="置于顶层" :disabled="selectedIds.length === 0" @click="editor.reorder('front')">
+              <ToolIcon name="front" />
+            </button>
+            <button type="button" class="icon-button" title="上移一层" :disabled="selectedIds.length === 0" @click="editor.reorder('forward')">
+              <ToolIcon name="forward" />
+            </button>
+            <button type="button" class="icon-button" title="下移一层" :disabled="selectedIds.length === 0" @click="editor.reorder('backward')">
+              <ToolIcon name="backward" />
+            </button>
+            <button type="button" class="icon-button" title="置于底层" :disabled="selectedIds.length === 0" @click="editor.reorder('back')">
+              <ToolIcon name="back" />
+            </button>
+          </div>
+          <span class="divider" />
+          <div class="tool-group">
+            <button type="button" class="icon-button" title="复制 (Ctrl+D)" :disabled="selectedIds.length === 0" @click="editor.duplicateSelected()">
+              <ToolIcon name="copy" />
+            </button>
+            <button type="button" class="icon-button danger" title="删除 (Delete)" :disabled="selectedIds.length === 0" @click="editor.removeSelected()">
+              <ToolIcon name="trash" />
+            </button>
+          </div>
           <span class="spacer" />
-          <span class="hint">
-            已选 {{ selectedIds.length }} 个 · 共 {{ content.elements.length }} 个图元
-          </span>
+          <span class="hint">已选 {{ selectedIds.length }} / 共 {{ content.elements.length }}</span>
         </div>
 
-        <EditorCanvas
-          v-model:grid="grid"
-          :content="content"
-          :symbols="prepared"
-          :selected-ids="selectedIds"
-          @element-down="editor.selectElement"
-          @background-click="editor.clearSelection"
-          @gesture-start="editor.begin"
-          @translate="editor.translate"
-          @resize="editor.resize"
-          @gesture-end="editor.commit"
-          @drop="onDrop"
-        />
+        <div class="canvas-frame">
+          <EditorCanvas
+            v-model:grid="grid"
+            :content="content"
+            :symbols="prepared"
+            :selected-ids="selectedIds"
+            @element-down="editor.selectElement"
+            @background-click="editor.clearSelection"
+            @marquee="onMarquee"
+            @gesture-start="editor.begin"
+            @translate="editor.translate"
+            @resize="editor.resize"
+            @gesture-end="editor.commit"
+            @drop="onDrop"
+            @update-text="onUpdateText"
+          />
+        </div>
       </div>
 
-      <PropertyPanel
-        :element="primary"
-        :selection-count="selectedIds.length"
-        :kind="meta.kind"
-        :points="points"
-        :graphics="graphics"
-        :semantic-keys="semanticKeys"
-        :meta="meta"
-        :canvas="canvasSettings"
-        @update-element="onUpdateElement"
-        @update-style="onUpdateStyle"
-        @set-binding="onSetBinding"
-        @update-action="onUpdateAction"
-        @update-meta="onUpdateMeta"
-        @update-canvas="editor.setCanvas"
-        @update-background="editor.setBackgroundColor"
-      />
+      <aside class="side-panel right">
+        <div class="side-tabs">
+          <button type="button" :class="{ active: tab === 'props' }" @click="tab = 'props'">
+            <ToolIcon name="props" :size="14" />
+            属性
+          </button>
+          <button type="button" :class="{ active: tab === 'layers' }" @click="tab = 'layers'">
+            <ToolIcon name="layers" :size="14" />
+            图层
+          </button>
+        </div>
+        <div class="side-body">
+          <PropertyPanel
+            v-if="tab === 'props'"
+            :element="primary"
+            :selection-count="selectedIds.length"
+            :kind="meta.kind"
+            :points="points"
+            :graphics="graphics"
+            :semantic-keys="semanticKeys"
+            :meta="meta"
+            :canvas="canvasSettings"
+            @update-element="onUpdateElement"
+            @update-style="onUpdateStyle"
+            @set-binding="onSetBinding"
+            @update-action="onUpdateAction"
+            @update-meta="onUpdateMeta"
+            @update-canvas="editor.setCanvas"
+            @update-background="editor.setBackgroundColor"
+            @reorder="editor.reorder"
+            @duplicate="editor.duplicateSelected"
+            @remove="editor.removeSelected"
+          />
+          <LayerPanel
+            v-else
+            :content="content"
+            :selected-ids="selectedIds"
+            :symbol-names="symbolNames"
+            @select="editor.selectElement"
+            @reorder="onLayerReorder"
+            @remove="onLayerRemove"
+          />
+        </div>
+      </aside>
     </div>
 
     <Teleport to="body">
@@ -156,12 +212,13 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { onBeforeRouteLeave, RouterLink, useRoute } from 'vue-router'
 
 import { assetApi, type Point } from '@/api/assets'
 import { graphicApi, type Graphic, type GraphicKind, type GraphicUpsert } from '@/api/graphics'
 import { ApiError } from '@/api/http'
 import GraphicCanvas from '@/graphic-engine/GraphicCanvas.vue'
+import { mergeSymbols } from '@/graphic-engine/builtinSymbols'
 import { bindElements } from '@/graphic-engine/resolve'
 import { elementStates } from '@/graphic-engine/state'
 import { prepareSymbols } from '@/graphic-engine/symbols'
@@ -178,17 +235,19 @@ import type { SymbolDefinition } from '@/api/graphics'
 
 import EditorCanvas from '../editor/EditorCanvas.vue'
 import ElementPalette from '../editor/ElementPalette.vue'
+import LayerPanel from '../editor/LayerPanel.vue'
 import PropertyPanel from '../editor/PropertyPanel.vue'
-import { createElement, type AlignMode } from '../editor/editor'
+import ToolIcon from '../editor/ToolIcon.vue'
+import { createElement, type AlignMode, type ReorderMode } from '../editor/editor'
 import { useGraphicEditor } from '../editor/useGraphicEditor'
 
-const ALIGN_BUTTONS: { mode: AlignMode; label: string }[] = [
-  { mode: 'left', label: '左对齐' },
-  { mode: 'centerX', label: '水平居中' },
-  { mode: 'right', label: '右对齐' },
-  { mode: 'top', label: '顶对齐' },
-  { mode: 'centerY', label: '垂直居中' },
-  { mode: 'bottom', label: '底对齐' },
+const ALIGN_BUTTONS: { mode: AlignMode; label: string; icon: string }[] = [
+  { mode: 'left', label: '左对齐', icon: 'align-left' },
+  { mode: 'centerX', label: '水平居中', icon: 'align-center-x' },
+  { mode: 'right', label: '右对齐', icon: 'align-right' },
+  { mode: 'top', label: '顶对齐', icon: 'align-top' },
+  { mode: 'centerY', label: '垂直居中', icon: 'align-center-y' },
+  { mode: 'bottom', label: '底对齐', icon: 'align-bottom' },
 ]
 
 const ELEMENT_TYPES: ElementType[] = ['TEXT', 'RECT', 'LINE', 'IMAGE']
@@ -219,6 +278,8 @@ const semanticKeys = ref<string[]>([])
 
 const grid = ref(true)
 
+const tab = ref<'props' | 'layers'>('props')
+
 const loading = ref(false)
 
 const saving = ref(false)
@@ -234,6 +295,14 @@ const notice = ref<string | null>(null)
 const publishedVersion = computed(() => graphic.value?.publishedVersion ?? 0)
 
 const hasContent = computed(() => content.value.elements.length > 0)
+
+const symbolNames = computed(() => {
+  const names: Record<string, string> = {}
+  for (const item of symbols.value) {
+    names[item.code] = item.name
+  }
+  return names
+})
 
 const canvasSettings = computed(() => ({
   width: content.value.width,
@@ -251,10 +320,19 @@ const previewStates = computed(() => elementStates(previewBound.value, {}, false
 onMounted(() => {
   void init()
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('beforeunload', onBeforeUnload)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('beforeunload', onBeforeUnload)
+})
+
+onBeforeRouteLeave(() => {
+  if (!dirty.value) {
+    return true
+  }
+  return window.confirm('画面还有未保存的修改，确定离开吗？')
 })
 
 watch(
@@ -297,12 +375,11 @@ async function init(): Promise<void> {
 
 async function loadSymbols(): Promise<void> {
   try {
-    symbols.value = await graphicApi.symbols()
-    prepared.value = prepareSymbols(symbols.value)
+    symbols.value = mergeSymbols(await graphicApi.symbols())
   } catch {
-    symbols.value = []
-    prepared.value = {}
+    symbols.value = mergeSymbols([])
   }
+  prepared.value = prepareSymbols(symbols.value)
 }
 
 async function loadGraphics(): Promise<void> {
@@ -387,6 +464,28 @@ function onDrop(kind: 'symbol' | 'shape', code: string, x: number, y: number): v
   if ((ELEMENT_TYPES as string[]).includes(code)) {
     addShape(code as ElementType, x, y)
   }
+}
+
+function onMarquee(ids: string[], additive: boolean): void {
+  if (!additive) {
+    editor.select(ids)
+    return
+  }
+  editor.select([...selectedIds.value, ...ids])
+}
+
+function onUpdateText(id: string, text: string): void {
+  editor.update(id, { text })
+}
+
+function onLayerReorder(mode: ReorderMode, id: string): void {
+  editor.select([id])
+  editor.reorder(mode)
+}
+
+function onLayerRemove(id: string): void {
+  editor.select([id])
+  editor.removeSelected()
 }
 
 function onUpdateElement(patch: Partial<GraphicElement>): void {
@@ -503,7 +602,7 @@ function defaultStyle(type: ElementType): Partial<GraphicElement> {
     return { style: { stroke: '#475569', strokeWidth: 2 } }
   }
   if (type === 'RECT') {
-    return { style: { fill: '#e2e8f0', stroke: '#475569', strokeWidth: 1.5 } }
+    return { style: { fill: '#e2e8f0', stroke: '#475569', strokeWidth: 1.5, radius: 4 } }
   }
   return {}
 }
@@ -537,15 +636,59 @@ function onKeydown(event: KeyboardEvent): void {
     editor.redo()
     return
   }
+  if (control && key === 'd') {
+    event.preventDefault()
+    editor.duplicateSelected()
+    return
+  }
+  if (control && key === 'a') {
+    event.preventDefault()
+    editor.selectAll()
+    return
+  }
+  if (control && key === 'g') {
+    event.preventDefault()
+    if (event.shiftKey) {
+      editor.ungroup()
+    } else {
+      editor.group()
+    }
+    return
+  }
   if (event.key === 'Delete' || event.key === 'Backspace') {
     event.preventDefault()
     editor.removeSelected()
     return
   }
   if (event.key === 'Escape') {
-    editor.clearSelection()
     previewVisible.value = false
+    editor.clearSelection()
+    return
   }
+  if (event.key.startsWith('Arrow')) {
+    if (selectedIds.value.length === 0) {
+      return
+    }
+    event.preventDefault()
+    const step = event.shiftKey ? 10 : 1
+    if (event.key === 'ArrowLeft') {
+      editor.nudge(-step, 0)
+    } else if (event.key === 'ArrowRight') {
+      editor.nudge(step, 0)
+    } else if (event.key === 'ArrowUp') {
+      editor.nudge(0, -step)
+    } else if (event.key === 'ArrowDown') {
+      editor.nudge(0, step)
+    }
+  }
+}
+
+function onBeforeUnload(event: BeforeUnloadEvent): void {
+  if (!dirty.value) {
+    return
+  }
+  event.preventDefault()
+  event.returnValue = ''
 }
 
 function toMessage(error: unknown): string {
@@ -558,7 +701,8 @@ function toMessage(error: unknown): string {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  height: 100%;
+  height: calc(100vh - 108px);
+  min-height: 600px;
 }
 
 .editor-head {
@@ -600,15 +744,60 @@ function toMessage(error: unknown): string {
   font-size: 12px;
 }
 
+.canvas-size {
+  color: var(--bms-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .spacer {
   flex: 1;
 }
 
+.divider {
+  width: 1px;
+  height: 18px;
+  background: var(--bms-border);
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: var(--bms-text-secondary);
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled) {
+  border-color: var(--bms-border);
+  background: var(--bms-bg);
+  color: var(--bms-text);
+}
+
+.icon-button:disabled {
+  color: #cbd5e1;
+  cursor: not-allowed;
+}
+
+.icon-button.danger:hover:not(:disabled) {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
 .tool-button {
-  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
   padding: 0 10px;
   border: 1px solid var(--bms-border);
-  border-radius: 4px;
+  border-radius: 5px;
   background: var(--bms-bg);
   color: var(--bms-text);
   font-size: 12px;
@@ -631,6 +820,11 @@ function toMessage(error: unknown): string {
   color: #ffffff;
 }
 
+.tool-button.primary:hover:not(:disabled) {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
 .tool-button.primary:disabled {
   border-color: #93c5fd;
   background: #93c5fd;
@@ -641,7 +835,7 @@ function toMessage(error: unknown): string {
 .page-notice {
   margin: 0;
   padding: 8px 12px;
-  border-radius: 4px;
+  border-radius: 5px;
   font-size: 13px;
 }
 
@@ -659,25 +853,81 @@ function toMessage(error: unknown): string {
 
 .placeholder {
   margin: 0;
-  padding: 32px 12px;
+  padding: 40px 12px;
   border: 1px dashed var(--bms-border);
-  border-radius: 6px;
+  border-radius: 8px;
+  background: var(--bms-bg);
   color: var(--bms-text-secondary);
   font-size: 13px;
   text-align: center;
 }
 
-.editor-body {
+.editor-shell {
   display: flex;
-  gap: 10px;
   flex: 1;
-  min-height: 520px;
+  min-height: 0;
+  gap: 10px;
 }
 
-.canvas-area {
+.side-panel {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  border: 1px solid var(--bms-border);
+  border-radius: 8px;
+  background: var(--bms-bg);
+  overflow: hidden;
+}
+
+.side-panel.left {
+  width: 224px;
+  flex: none;
+  overflow: auto;
+}
+
+.side-panel.right {
+  width: 320px;
+  flex: none;
+}
+
+.side-tabs {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid var(--bms-border);
+  background: var(--bms-bg-muted);
+}
+
+.side-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 1;
+  height: 34px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--bms-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.side-tabs button.active {
+  border-bottom-color: #2563eb;
+  background: var(--bms-bg);
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.side-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.canvas-column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   flex: 1;
   min-width: 0;
 }
@@ -687,23 +937,32 @@ function toMessage(error: unknown): string {
   align-items: center;
   gap: 4px;
   flex-wrap: wrap;
+  padding: 4px 6px;
+  border: 1px solid var(--bms-border);
+  border-radius: 8px;
+  background: var(--bms-bg);
 }
 
-.toolbar-label {
-  font-size: 12px;
+.tool-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.group-label {
+  margin-right: 4px;
   color: var(--bms-text-secondary);
-}
-
-.divider {
-  width: 1px;
-  height: 16px;
-  margin: 0 4px;
-  background: var(--bms-border);
+  font-size: 12px;
 }
 
 .hint {
-  font-size: 12px;
   color: var(--bms-text-secondary);
+  font-size: 12px;
+}
+
+.canvas-frame {
+  flex: 1;
+  min-height: 0;
 }
 
 .preview-mask {
@@ -723,7 +982,7 @@ function toMessage(error: unknown): string {
   width: min(1200px, 92vw);
   height: min(760px, 86vh);
   padding: 12px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bms-bg);
 }
 

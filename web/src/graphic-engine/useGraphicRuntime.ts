@@ -5,6 +5,7 @@ import { ApiError } from '@/api/http'
 import { useRealtimeStore } from '@/stores/realtime'
 
 import { bindElements, collectPointIds, normalizeContent } from './resolve'
+import { mergeSymbols } from './builtinSymbols'
 import { elementStates } from './state'
 import { prepareSymbols, type PreparedSymbol } from './symbols'
 
@@ -69,10 +70,10 @@ export function useGraphicRuntime() {
       return
     }
     try {
-      symbols.value = prepareSymbols(await graphicApi.symbols())
+      symbols.value = prepareSymbols(mergeSymbols(await graphicApi.symbols()))
       symbolsLoaded = true
     } catch {
-      symbols.value = {}
+      symbols.value = prepareSymbols(mergeSymbols([]))
     }
   }
 

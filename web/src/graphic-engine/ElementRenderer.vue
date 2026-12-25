@@ -1,7 +1,8 @@
 <template>
   <g
-    :class="['graphic-element', { stale: state.stale, clickable, rotating: state.rotation != null }]"
+    :class="['graphic-element', { stale: state.stale, clickable, rotating: rotation != null }]"
     :transform="transform"
+    :opacity="opacity"
     v-show="state.visible"
     @click="onClick"
   >
@@ -42,7 +43,14 @@
         :text-anchor="textAnchor"
         dominant-baseline="hanging"
       >
-        {{ state.text ?? '' }}
+        <tspan
+          v-for="(line, index) in textLines"
+          :key="index"
+          :x="x"
+          :dy="index === 0 ? 0 : lineHeight"
+        >
+          {{ line }}
+        </tspan>
       </text>
     </template>
 
@@ -54,6 +62,7 @@
         :y2="y + height"
         :stroke="state.color ?? stroke"
         :stroke-width="strokeWidth"
+        :stroke-dasharray="dash"
       />
       <line
         v-if="state.flowDuration != null"
@@ -112,10 +121,11 @@
         :y="y"
         :width="width"
         :height="height"
-        :rx="2"
+        :rx="radius"
         :fill="element.type === 'GROUP' ? 'transparent' : (state.color ?? fill)"
         :stroke="stroke"
         :stroke-width="strokeWidth"
+        :stroke-dasharray="dash"
       />
       <rect
         v-if="state.level != null"
@@ -168,12 +178,21 @@ const height = computed(() => numberOf(props.element.height, 40))
 
 const clickable = computed(() => elementAction(props.element) != null)
 
+/** 运行时旋转优先；编辑态没有实时值，退回图元自身的 rotation。 */
+const rotation = computed<number | null>(() => {
+  if (props.state.rotation != null) {
+    return props.state.rotation
+  }
+  const raw = props.element.rotation
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : null
+})
+
 const transform = computed(() => {
-  const rotation = props.state.rotation
-  if (rotation == null) {
+  const angle = rotation.value
+  if (angle == null) {
     return undefined
   }
-  return `rotate(${rotation} ${x.value + width.value / 2} ${y.value + height.value / 2})`
+  return `rotate(${angle} ${x.value + width.value / 2} ${y.value + height.value / 2})`
 })
 
 const symbolTransform = computed(() => {
@@ -193,6 +212,24 @@ const strokeWidth = computed(() => styleNumber('strokeWidth') ?? 1.5)
 const textColor = computed(() => styleText('textColor') ?? '#0f172a')
 
 const fontSize = computed(() => styleNumber('fontSize') ?? 12)
+
+/** 多行文本：按换行拆分，行高取字号的 1.35 倍。 */
+const textLines = computed(() => {
+  const raw = props.state.text ?? props.element.text ?? ''
+  const lines = String(raw).split(/\r?\n/)
+  return lines.length === 0 ? [''] : lines
+})
+
+const lineHeight = computed(() => fontSize.value * 1.35)
+
+const opacity = computed(() => {
+  const raw = styleNumber('opacity')
+  return raw == null ? 1 : Math.min(1, Math.max(0, raw))
+})
+
+const radius = computed(() => styleNumber('radius') ?? 2)
+
+const dash = computed(() => styleText('dash') ?? undefined)
 
 const levelColor = computed(() => styleText('levelColor') ?? '#38bdf8')
 
