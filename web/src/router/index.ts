@@ -43,6 +43,24 @@ const router = createRouter({
           meta: { title: '历史告警', permission: 'alm:alarm:read' },
         },
         {
+          path: 'energy',
+          name: 'energy-overview',
+          component: () => import('@/modules/energy/views/EnergyOverviewView.vue'),
+          meta: { title: '能耗总览', permission: 'nrg:summary:read' },
+        },
+        {
+          path: 'energy/analysis',
+          name: 'energy-analysis',
+          component: () => import('@/modules/energy/views/EnergyAnalysisView.vue'),
+          meta: { title: '分项与排名', permission: 'nrg:summary:read' },
+        },
+        {
+          path: 'energy/meters',
+          name: 'energy-meters',
+          component: () => import('@/modules/energy/views/MeterTopologyView.vue'),
+          meta: { title: '计量拓扑与日结算', permission: 'nrg:settlement:read' },
+        },
+        {
           path: 'forbidden',
           name: 'forbidden',
           component: () => import('@/modules/system/views/ForbiddenView.vue'),

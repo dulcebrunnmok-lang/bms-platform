@@ -7,6 +7,9 @@
         <RouterLink class="nav-link" to="/history">历史曲线</RouterLink>
         <RouterLink class="nav-link" to="/alarms">活动告警</RouterLink>
         <RouterLink class="nav-link" to="/alarms/history">历史告警</RouterLink>
+        <RouterLink class="nav-link" to="/energy">能耗总览</RouterLink>
+        <RouterLink class="nav-link" to="/energy/analysis">分项与排名</RouterLink>
+        <RouterLink class="nav-link" to="/energy/meters">计量结算</RouterLink>
       </nav>
       <div class="header-right">
         <label class="project-picker">
