@@ -38,3 +38,7 @@ deploy/certs/
 deploy/compose/data/
 *.db
 *.log
+
+# 压测本地配置与结果（T70）
+perf/perf.local.json
+perf/results/

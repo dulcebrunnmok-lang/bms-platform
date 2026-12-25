@@ -1,0 +1,46 @@
+{
+  "baseUrl": "http://localhost:8080",
+  "apiPrefix": "/api/v1",
+  "wsUrl": "ws://localhost:8080/ws",
+  "projectId": "1",
+  "accounts": [
+    {
+      "username": "perf01",
+      "password": "change-me",
+      "projectId": "1"
+    }
+  ],
+  "mqtt": {
+    "host": "localhost",
+    "port": 8883,
+    "tls": true,
+    "caFile": "deploy/certs/ca.crt",
+    "certFile": "deploy/certs/gw-demo-gw01.crt",
+    "keyFile": "deploy/certs/gw-demo-gw01.key",
+    "projectCode": "demo",
+    "gatewayCode": "gw01",
+    "username": "",
+    "qos": 1,
+    "batchSize": 1000,
+    "cfgVer": 1
+  },
+  "points": {
+    "ids": [],
+    "fetch": true,
+    "startId": 100001,
+    "count": 2000
+  },
+  "tsQuery": {
+    "pointIds": [],
+    "from": "",
+    "to": "",
+    "resolution": "AUTO",
+    "agg": "AVG",
+    "maxPoints": 2000
+  },
+  "control": {
+    "pointId": "",
+    "value": 1,
+    "source": "UI"
+  }
+}
