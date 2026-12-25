@@ -3,6 +3,7 @@ package com.bms.platform.strategy.app;
 import com.bms.platform.asset.api.ProjectLookup;
 import com.bms.platform.iam.api.AuditTrail;
 import com.bms.platform.iam.api.ProjectMemberLookup;
+import com.bms.platform.shared.tenant.TenantContext;
 import com.bms.platform.strategy.domain.ScheduleCalculator;
 import com.bms.platform.strategy.domain.SchedulePlan;
 import com.bms.platform.strategy.infra.StrategyProperties;
@@ -15,6 +16,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +28,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class StrategyScheduler {
+
+    private static final Logger log = LoggerFactory.getLogger(StrategyScheduler.class);
 
     private final ProjectLookup projectLookup;
 
@@ -64,21 +69,26 @@ public class StrategyScheduler {
     public void runAt(Instant now) {
         Instant minute = now.truncatedTo(ChronoUnit.MINUTES);
         for (long projectId : projectLookup.activeProjectIds()) {
-            ZoneId zone = projectLookup.timezone(projectId);
-            ZonedDateTime local = now.atZone(zone);
-            LocalDate date = local.toLocalDate();
-            List<ScheduleEntity> schedules = scheduleService.enabledSchedules(projectId);
-            for (ScheduleEntity schedule : schedules) {
-                SchedulePlan plan = scheduleService.plan(schedule);
-                Set<LocalDate> holidays = scheduleService.holidays(projectId, plan);
-                for (SchedulePlan.Occurrence occurrence : ScheduleCalculator.occurrencesForDate(plan,
-                        date, zone, holidays)) {
-                    if (occurrence.skipped()
-                            || !occurrence.at().truncatedTo(ChronoUnit.MINUTES).equals(minute)) {
-                        continue;
+            // 定时线程没有 HTTP 项目上下文，必须逐项目切换后才能查询日程表
+            try (TenantContext.Scope ignored = TenantContext.useProject(projectId)) {
+                ZoneId zone = projectLookup.timezone(projectId);
+                ZonedDateTime local = now.atZone(zone);
+                LocalDate date = local.toLocalDate();
+                List<ScheduleEntity> schedules = scheduleService.enabledSchedules(projectId);
+                for (ScheduleEntity schedule : schedules) {
+                    SchedulePlan plan = scheduleService.plan(schedule);
+                    Set<LocalDate> holidays = scheduleService.holidays(projectId, plan);
+                    for (SchedulePlan.Occurrence occurrence : ScheduleCalculator.occurrencesForDate(plan,
+                            date, zone, holidays)) {
+                        if (occurrence.skipped()
+                                || !occurrence.at().truncatedTo(ChronoUnit.MINUTES).equals(minute)) {
+                            continue;
+                        }
+                        runOccurrence(projectId, schedule, occurrence, minute);
                     }
-                    runOccurrence(projectId, schedule, occurrence, minute);
                 }
+            } catch (RuntimeException ex) {
+                log.error("场景调度执行失败 projectId={}", projectId, ex);
             }
         }
     }
