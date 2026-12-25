@@ -116,6 +116,11 @@ export const graphicApi = {
     return apiRequest<Graphic>(`/api/v1/graphics/${id}:publish`, { method: 'POST' })
   },
 
+  /** 导入内置模板画面（空调箱、新风机、冷站总图），已存在时不覆盖。 */
+  initBuiltinTemplates(): Promise<Graphic[]> {
+    return apiRequest<Graphic[]>('/api/v1/graphics/builtin-templates', { method: 'POST' })
+  },
+
   /** 上传平面图 / 图片，返回文件 ID（files.yaml POST /files）。 */
   async uploadFile(file: File): Promise<UploadedFile> {
     const form = new FormData()

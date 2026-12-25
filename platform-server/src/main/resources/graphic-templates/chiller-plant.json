@@ -1,0 +1,151 @@
+{
+  "width": 1200,
+  "height": 620,
+  "background": { "color": "#ffffff" },
+  "elements": [
+    {
+      "id": "plant-title",
+      "type": "TEXT",
+      "x": 40,
+      "y": 18,
+      "text": "冷站总图",
+      "style": { "fontSize": 20, "textColor": "#1d4ed8" }
+    },
+    {
+      "id": "plant-chiller",
+      "type": "SYMBOL",
+      "symbolCode": "chiller",
+      "x": 180,
+      "y": 240,
+      "width": 160,
+      "height": 160
+    },
+    {
+      "id": "plant-chiller-label",
+      "type": "TEXT",
+      "x": 225,
+      "y": 410,
+      "text": "冷机",
+      "style": { "fontSize": 14, "textColor": "#475569" }
+    },
+    {
+      "id": "plant-tower",
+      "type": "SYMBOL",
+      "symbolCode": "cooling-tower",
+      "x": 740,
+      "y": 60,
+      "width": 140,
+      "height": 140
+    },
+    {
+      "id": "plant-tower-label",
+      "type": "TEXT",
+      "x": 785,
+      "y": 210,
+      "text": "冷却塔",
+      "style": { "fontSize": 14, "textColor": "#475569" }
+    },
+    {
+      "id": "plant-pump-chilled",
+      "type": "SYMBOL",
+      "symbolCode": "pump",
+      "x": 180,
+      "y": 450,
+      "width": 110,
+      "height": 110
+    },
+    {
+      "id": "plant-pump-chilled-label",
+      "type": "TEXT",
+      "x": 195,
+      "y": 570,
+      "text": "冷冻水泵",
+      "style": { "fontSize": 14, "textColor": "#475569" }
+    },
+    {
+      "id": "plant-pump-condenser",
+      "type": "SYMBOL",
+      "symbolCode": "pump",
+      "x": 520,
+      "y": 450,
+      "width": 110,
+      "height": 110
+    },
+    {
+      "id": "plant-pump-condenser-label",
+      "type": "TEXT",
+      "x": 535,
+      "y": 570,
+      "text": "冷却水泵",
+      "style": { "fontSize": 14, "textColor": "#475569" }
+    },
+    {
+      "id": "plant-valve",
+      "type": "SYMBOL",
+      "symbolCode": "valve",
+      "x": 430,
+      "y": 250,
+      "width": 80,
+      "height": 80
+    },
+    {
+      "id": "plant-valve-label",
+      "type": "TEXT",
+      "x": 440,
+      "y": 340,
+      "text": "电动阀",
+      "style": { "fontSize": 14, "textColor": "#475569" }
+    },
+    {
+      "id": "plant-pipe-chilled-supply",
+      "type": "LINE",
+      "x": 340,
+      "y": 290,
+      "width": 400,
+      "height": 0,
+      "style": { "stroke": "#0ea5e9", "strokeWidth": 6 }
+    },
+    {
+      "id": "plant-pipe-chilled-label",
+      "type": "TEXT",
+      "x": 470,
+      "y": 262,
+      "text": "冷冻水供水",
+      "style": { "fontSize": 13, "textColor": "#0369a1" }
+    },
+    {
+      "id": "plant-pipe-condenser-supply",
+      "type": "LINE",
+      "x": 290,
+      "y": 430,
+      "width": 500,
+      "height": -180,
+      "style": { "stroke": "#f97316", "strokeWidth": 6 }
+    },
+    {
+      "id": "plant-pipe-condenser-label",
+      "type": "TEXT",
+      "x": 610,
+      "y": 300,
+      "text": "冷却水供水",
+      "style": { "fontSize": 13, "textColor": "#c2410c" }
+    },
+    {
+      "id": "plant-pipe-pump",
+      "type": "LINE",
+      "x": 290,
+      "y": 505,
+      "width": 230,
+      "height": 0,
+      "style": { "stroke": "#0ea5e9", "strokeWidth": 6 }
+    },
+    {
+      "id": "plant-note",
+      "type": "TEXT",
+      "x": 40,
+      "y": 600,
+      "text": "冷站总图为静态示意，可在编辑器中继续补充实时绑定与设备标记。",
+      "style": { "fontSize": 13, "textColor": "#94a3b8" }
+    }
+  ]
+}

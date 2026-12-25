@@ -1,0 +1,178 @@
+{
+  "width": 1200,
+  "height": 620,
+  "background": { "color": "#ffffff" },
+  "elements": [
+    {
+      "id": "doas-title",
+      "type": "TEXT",
+      "x": 40,
+      "y": 18,
+      "text": "新风机组（DOAS）",
+      "style": { "fontSize": 20, "textColor": "#1d4ed8" }
+    },
+    {
+      "id": "doas-outline",
+      "type": "RECT",
+      "x": 170,
+      "y": 150,
+      "width": 860,
+      "height": 320,
+      "style": { "fill": "#f8fafc", "stroke": "#334155", "strokeWidth": 2 }
+    },
+    {
+      "id": "doas-duct-in",
+      "type": "SYMBOL",
+      "symbolCode": "duct",
+      "x": 40,
+      "y": 265,
+      "width": 120,
+      "height": 90
+    },
+    {
+      "id": "doas-filter",
+      "type": "SYMBOL",
+      "symbolCode": "filter",
+      "x": 250,
+      "y": 250,
+      "width": 90,
+      "height": 90
+    },
+    {
+      "id": "doas-coil",
+      "type": "SYMBOL",
+      "symbolCode": "coil",
+      "x": 400,
+      "y": 250,
+      "width": 90,
+      "height": 90
+    },
+    {
+      "id": "doas-fan",
+      "type": "SYMBOL",
+      "symbolCode": "fan",
+      "x": 780,
+      "y": 250,
+      "width": 90,
+      "height": 90
+    },
+    {
+      "id": "doas-duct-out",
+      "type": "SYMBOL",
+      "symbolCode": "duct",
+      "x": 1040,
+      "y": 265,
+      "width": 120,
+      "height": 90
+    },
+    {
+      "id": "doas-label-in",
+      "type": "TEXT",
+      "x": 55,
+      "y": 360,
+      "text": "新风",
+      "style": { "fontSize": 14, "textColor": "#475569" }
+    },
+    {
+      "id": "doas-label-out",
+      "type": "TEXT",
+      "x": 1055,
+      "y": 360,
+      "text": "送风",
+      "style": { "fontSize": 14, "textColor": "#475569" }
+    },
+    {
+      "id": "doas-label-filter",
+      "type": "TEXT",
+      "x": 265,
+      "y": 360,
+      "text": "过滤网",
+      "style": { "fontSize": 14, "textColor": "#475569" }
+    },
+    {
+      "id": "doas-label-coil",
+      "type": "TEXT",
+      "x": 420,
+      "y": 360,
+      "text": "盘管",
+      "style": { "fontSize": 14, "textColor": "#475569" }
+    },
+    {
+      "id": "doas-label-fan",
+      "type": "TEXT",
+      "x": 795,
+      "y": 360,
+      "text": "送风机",
+      "style": { "fontSize": 14, "textColor": "#475569" }
+    },
+    {
+      "id": "doas-run-lamp",
+      "type": "RECT",
+      "x": 620,
+      "y": 178,
+      "width": 18,
+      "height": 18,
+      "style": {
+        "fill": "#cbd5e1",
+        "stroke": "#334155",
+        "strokeWidth": 1,
+        "colorMap": { "0": "#cbd5e1", "1": "#16a34a" }
+      },
+      "bindings": [{ "semanticKey": "supply-air-run-sensor", "property": "state" }]
+    },
+    {
+      "id": "doas-outside-temp",
+      "type": "TEXT",
+      "x": 180,
+      "y": 60,
+      "text": "室外温度 {value} °C",
+      "style": { "fontSize": 16, "textColor": "#0f172a", "precision": 1 },
+      "bindings": [{ "semanticKey": "outside-air-temp-sensor", "property": "value" }]
+    },
+    {
+      "id": "doas-supply-temp",
+      "type": "TEXT",
+      "x": 500,
+      "y": 60,
+      "text": "送风温度 {value} °C",
+      "style": { "fontSize": 16, "textColor": "#0f172a", "precision": 1 },
+      "bindings": [{ "semanticKey": "supply-air-temp-sensor", "property": "value" }]
+    },
+    {
+      "id": "doas-temp-sp",
+      "type": "TEXT",
+      "x": 820,
+      "y": 60,
+      "text": "送风温度设定 {value} °C",
+      "style": { "fontSize": 16, "textColor": "#0f172a", "precision": 1 },
+      "bindings": [{ "semanticKey": "supply-air-temp-sp", "property": "value" }]
+    },
+    {
+      "id": "doas-run",
+      "type": "TEXT",
+      "x": 180,
+      "y": 520,
+      "text": "送风机 {value}",
+      "style": {
+        "fontSize": 16,
+        "textColor": "#0f172a",
+        "stateMap": { "0": "停止", "1": "运行" }
+      },
+      "bindings": [{ "semanticKey": "supply-air-run-sensor", "property": "state" }]
+    },
+    {
+      "id": "doas-fault",
+      "type": "TEXT",
+      "x": 500,
+      "y": 520,
+      "text": "故障 {value}",
+      "style": {
+        "fontSize": 16,
+        "textColor": "#0f172a",
+        "stateMap": { "0": "正常", "1": "故障" },
+        "colorMap": { "0": "#0f172a", "1": "#dc2626" }
+      },
+      "bindings": [{ "semanticKey": "supply-air-fault-sensor", "property": "state" }]
+    }
+  ]
+}

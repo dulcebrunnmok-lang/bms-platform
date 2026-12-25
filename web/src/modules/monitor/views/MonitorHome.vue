@@ -28,7 +28,7 @@
       <section class="panel equip-panel">
         <h3 class="panel-title">设备</h3>
         <ul v-if="equipments.length > 0" class="equip-list">
-          <li v-for="equipment in equipments" :key="equipment.id">
+          <li v-for="equipment in equipments" :key="equipment.id" class="equip-row">
             <button
               type="button"
               class="equip-item"
@@ -37,6 +37,14 @@
             >
               <span class="equip-name">{{ equipment.name }}</span>
               <span class="equip-meta">{{ equipment.equipType }}</span>
+            </button>
+            <button
+              type="button"
+              class="equip-graphic"
+              title="打开设备画面"
+              @click="openEquipmentGraphic(equipment)"
+            >
+              画面
             </button>
           </li>
         </ul>
@@ -110,8 +118,10 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { assetApi, type Equipment, type Point, type SpaceNode } from '@/api/assets'
+import { graphicApi } from '@/api/graphics'
 import { ApiError } from '@/api/http'
 import ConnectionStatus from '@/components/ConnectionStatus.vue'
 import SpaceTreeNode from '@/components/SpaceTreeNode.vue'
@@ -126,6 +136,7 @@ import { useRealtimeStore } from '@/stores/realtime'
 const auth = useAuthStore()
 const realtime = useRealtimeStore()
 const control = useControlStore()
+const router = useRouter()
 
 const tree = ref<SpaceNode[]>([])
 const equipments = ref<Equipment[]>([])
@@ -136,6 +147,7 @@ const errorMessage = ref<string | null>(null)
 const controlDialogVisible = ref(false)
 const selectedPoint = ref<Point | null>(null)
 const protocolByFieldDevice = ref<Record<string, string>>({})
+const templateGraphicByType = ref<Record<string, string>>({})
 
 let viewId: string | null = null
 let protocolsLoaded = false
@@ -182,6 +194,7 @@ watch(
     controlDialogVisible.value = false
     selectedPoint.value = null
     protocolByFieldDevice.value = {}
+    templateGraphicByType.value = {}
     protocolsLoaded = false
     await loadTree()
   },
@@ -213,6 +226,7 @@ async function loadTree(): Promise<void> {
     await loadEquipments()
     await loadPoints()
     void loadProtocols()
+    void loadTemplateGraphics()
   } catch (error) {
     errorMessage.value = toMessage(error)
   }
@@ -298,6 +312,47 @@ function clearSubscription(): void {
     realtime.unsubscribeView(viewId)
     viewId = null
   }
+}
+
+/** 设备类型 → 模板画面 ID（同类设备共用一张模板画面）。 */
+async function loadTemplateGraphics(): Promise<void> {
+  try {
+    const page = await graphicApi.list({ kind: 'EQUIP_TEMPLATE', size: 200 })
+    const map: Record<string, string> = {}
+    for (const item of page.items) {
+      if (item.equipType != null && map[item.equipType] == null) {
+        map[item.equipType] = item.id
+      }
+    }
+    templateGraphicByType.value = map
+  } catch {
+    templateGraphicByType.value = {}
+  }
+}
+
+/** 打开设备画面：缺少模板画面时先导入内置模板（有写权限）。 */
+async function openEquipmentGraphic(equipment: Equipment): Promise<void> {
+  errorMessage.value = null
+  let graphicId = templateGraphicByType.value[equipment.equipType]
+  if (graphicId == null && auth.hasPermission('gfx:graphic:write')) {
+    try {
+      await graphicApi.initBuiltinTemplates()
+      await loadTemplateGraphics()
+      graphicId = templateGraphicByType.value[equipment.equipType]
+    } catch (error) {
+      errorMessage.value = toMessage(error)
+      return
+    }
+  }
+  if (graphicId == null) {
+    errorMessage.value = `尚未导入「${equipment.equipType}」的模板画面`
+    return
+  }
+  await router.push({
+    name: 'graphic-runtime',
+    params: { id: graphicId },
+    query: { equipId: equipment.id },
+  })
 }
 
 async function selectSpace(id: string): Promise<void> {
@@ -460,6 +515,28 @@ function toMessage(error: unknown): string {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.equip-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.equip-graphic {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid var(--bms-border);
+  border-radius: 4px;
+  background: var(--bms-bg);
+  color: var(--bms-text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.equip-graphic:hover {
+  border-color: #93c5fd;
+  color: #1d4ed8;
 }
 
 .equip-item {

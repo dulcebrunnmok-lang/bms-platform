@@ -9,6 +9,7 @@ import com.bms.platform.shared.error.BizException;
 import com.bms.platform.shared.web.IdempotencyKeyFilter;
 import com.bms.platform.shared.web.PageParams;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -66,6 +67,15 @@ public class GraphicController {
                 GraphicWebMapper.toCommand(request));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(GraphicWebMapper.toResponse(view));
+    }
+
+    /** 导入内置模板画面：空调箱、新风机、冷站总图（幂等）。 */
+    @PostMapping("/builtin-templates")
+    @PreAuthorize("hasAuthority('" + GraphicPermissionCodes.GRAPHIC_WRITE + "')")
+    public List<GraphicDtos.GraphicResponse> initBuiltinTemplates() {
+        long projectId = accessGuard.requireProject();
+        return graphicService.ensureBuiltinTemplates(projectId, accessGuard.currentUserId())
+                .stream().map(GraphicWebMapper::toResponse).toList();
     }
 
     @GetMapping("/{id}")

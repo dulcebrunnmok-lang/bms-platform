@@ -64,6 +64,28 @@ paths:
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
+  /graphics/builtin-templates:
+    post:
+      tags: [Graphics]
+      summary: 导入内置模板画面
+      description: |
+        导入空调箱、新风机、冷站总图等内置模板画面；同名画面已存在时不覆盖。
+        内置模板画面直接发布，按模板创建的设备可以立即打开对应画面。
+      operationId: initBuiltinGraphics
+      parameters:
+        - $ref: './common.yaml#/components/parameters/XProjectId'
+      responses:
+        '200':
+          description: 项目下已存在或新建的模板画面。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Graphic'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
   /graphics/{id}:
     parameters:
       - $ref: '#/components/parameters/PathId'

@@ -18,6 +18,7 @@ import com.bms.platform.shared.web.PageResult;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,13 +46,17 @@ public class GraphicService {
 
     private final ObjectMapper objectMapper;
 
+    private final BuiltinGraphicCatalog builtinCatalog;
+
     public GraphicService(GraphicMapper graphicMapper, JsonSchemaValidator schemaValidator,
-            SnowflakeIdGenerator idGenerator, AuditTrail auditTrail, ObjectMapper objectMapper) {
+            SnowflakeIdGenerator idGenerator, AuditTrail auditTrail, ObjectMapper objectMapper,
+            BuiltinGraphicCatalog builtinCatalog) {
         this.graphicMapper = graphicMapper;
         this.schemaValidator = schemaValidator;
         this.idGenerator = idGenerator;
         this.auditTrail = auditTrail;
         this.objectMapper = objectMapper;
+        this.builtinCatalog = builtinCatalog;
     }
 
     public PageResult<GraphicView> list(long projectId, PageParams params, String kind,
@@ -143,6 +148,48 @@ public class GraphicService {
         auditTrail.record("gfx:graphic:publish", "POST /api/v1/graphics/" + id + ":publish",
                 Map.of("graphicId", id, "publishedVersion", entity.publishedVersion));
         return toView(entity);
+    }
+
+    /**
+     * 导入内置模板画面（幂等）：空调箱、新风机、冷站总图。
+     *
+     * <p>同名画面已存在时直接返回，不覆盖项目已修改的内容；新建的画面直接发布，
+     * 因此按模板创建的设备可以立即打开对应画面。
+     */
+    @Transactional
+    public List<GraphicView> ensureBuiltinTemplates(long projectId, long userId) {
+        List<GraphicView> views = new ArrayList<>();
+        for (BuiltinGraphicCatalog.Template template : builtinCatalog.templates()) {
+            GraphicEntity existing = graphicMapper.selectOne(new QueryWrapper<GraphicEntity>()
+                    .eq("project_id", projectId).eq("name", template.name()).eq("deleted", false));
+            if (existing != null) {
+                views.add(toView(existing));
+                continue;
+            }
+            Map<String, Object> content = builtinCatalog.content(template);
+            validateContent(template.kind(), content);
+            GraphicEntity entity = new GraphicEntity();
+            entity.id = idGenerator.nextId();
+            entity.projectId = projectId;
+            entity.name = template.name();
+            entity.kind = template.kind();
+            entity.equipType = template.equipType();
+            entity.draftContent = deepCopy(content);
+            entity.publishedContent = deepCopy(content);
+            entity.publishedVersion = 1;
+            entity.version = 0;
+            entity.deleted = false;
+            entity.createdBy = userId;
+            entity.updatedBy = userId;
+            entity.createdAt = OffsetDateTime.now();
+            entity.updatedAt = entity.createdAt;
+            graphicMapper.insert(entity);
+            auditTrail.record("gfx:graphic:builtin", "POST /api/v1/graphics/builtin-templates",
+                    Map.of("graphicId", entity.id, "equipType",
+                            template.equipType() == null ? "" : template.equipType()));
+            views.add(toView(entity));
+        }
+        return views;
     }
 
     GraphicEntity require(long projectId, long id) {

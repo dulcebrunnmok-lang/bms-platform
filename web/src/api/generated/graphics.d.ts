@@ -22,6 +22,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/graphics/builtin-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 导入内置模板画面
+         * @description 导入空调箱、新风机、冷站总图等内置模板画面；同名画面已存在时不覆盖。
+         *     内置模板画面直接发布，按模板创建的设备可以立即打开对应画面。
+         */
+        post: operations["initBuiltinGraphics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/graphics/{id}": {
         parameters: {
             query?: never;
@@ -315,6 +336,30 @@ export interface operations {
                 };
             };
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    initBuiltinGraphics: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 项目上下文。除登录和项目列表外的所有接口必须携带，服务端校验用户是否有该项目权限。 */
+                "X-Project-Id": components["parameters"]["XProjectId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 项目下已存在或新建的模板画面。 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Graphic"][];
+                };
+            };
+            403: components["responses"]["Forbidden"];
         };
     };
     getGraphic: {

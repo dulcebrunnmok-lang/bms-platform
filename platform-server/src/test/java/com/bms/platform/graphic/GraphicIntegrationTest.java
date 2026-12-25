@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bms.platform.asset.infra.AssetEquipPointLookup;
 import com.bms.platform.asset.infra.AssetPointLookup;
 import com.bms.platform.graphic.api.GraphicPermissionCodes;
+import com.bms.platform.graphic.app.BuiltinGraphicCatalog;
 import com.bms.platform.graphic.app.GraphicAccessGuard;
 import com.bms.platform.graphic.app.GraphicRuntimeService;
 import com.bms.platform.graphic.app.GraphicService;
@@ -315,6 +316,34 @@ class GraphicIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    /** 内置模板画面：首次导入创建空调箱/新风机/冷站总图，重复调用幂等且立即可运行。 */
+    @Test
+    void builtinTemplatesShouldBeImportedOnceAndReadyToRender() throws Exception {
+        insertPoint(9005, AHU_1, "supply-air-run-sensor");
+        insertPoint(9006, AHU_1, "supply-air-fault-sensor");
+        insertPoint(9007, AHU_1, "supply-air-temp-sp");
+
+        String body = mockMvc.perform(post("/api/v1/graphics/builtin-templates"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].equipType").value("ahu"))
+                .andExpect(jsonPath("$[0].publishedVersion").value(1))
+                .andExpect(jsonPath("$[2].kind").value("CUSTOM"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        long ahuId = Long.parseLong(JsonPath.read(body, "$[0].id").toString());
+
+        mockMvc.perform(post("/api/v1/graphics/builtin-templates"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3));
+        mockMvc.perform(get("/api/v1/graphics"))
+                .andExpect(jsonPath("$.total").value(3));
+
+        mockMvc.perform(get("/api/v1/graphics/" + ahuId + "/runtime")
+                        .param("equipId", Long.toString(AHU_1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bindings.length()").value(6));
+    }
+
     /** 图元库：内置图元与项目图元一起返回；编码重复返回 409。 */
     @Test
     void symbolsShouldIncludeBuiltInAndProjectOnes() throws Exception {
@@ -409,6 +438,7 @@ class GraphicIntegrationTest {
             TenantContextFilter.class, GraphicController.class, SymbolController.class,
             FileController.class, GraphicService.class, GraphicRuntimeService.class,
             SymbolService.class, StoredFileService.class, GraphicAccessGuard.class,
+            BuiltinGraphicCatalog.class,
             AssetEquipPointLookup.class, AssetPointLookup.class})
     static class TestApplication {
 

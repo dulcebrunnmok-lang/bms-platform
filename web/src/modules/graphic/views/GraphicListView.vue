@@ -13,6 +13,15 @@
       </label>
       <span class="hint">共 {{ total }} 张</span>
       <span class="spacer" />
+      <button
+        v-if="canWrite"
+        type="button"
+        class="primary"
+        :disabled="importingBuiltin"
+        @click="importBuiltin"
+      >
+        {{ importingBuiltin ? '导入中…' : '导入内置模板' }}
+      </button>
       <button v-if="canWrite" type="button" class="primary" @click="creating = !creating">
         {{ creating ? '收起' : '新建画面' }}
       </button>
@@ -134,6 +143,8 @@ const creating = ref(false)
 
 const creatingSaving = ref(false)
 
+const importingBuiltin = ref(false)
+
 const form = reactive({ name: '', kind: 'CUSTOM' as GraphicKind, equipType: '' })
 
 const canWrite = computed(() => auth.hasPermission('gfx:graphic:write'))
@@ -163,6 +174,21 @@ async function reload(): Promise<void> {
     errorMessage.value = toMessage(error)
   } finally {
     loading.value = false
+  }
+}
+
+async function importBuiltin(): Promise<void> {
+  importingBuiltin.value = true
+  errorMessage.value = null
+  notice.value = null
+  try {
+    const items = await graphicApi.initBuiltinTemplates()
+    notice.value = `内置模板画面已就绪（${items.length} 张）`
+    await reload()
+  } catch (error) {
+    errorMessage.value = toMessage(error)
+  } finally {
+    importingBuiltin.value = false
   }
 }
 
