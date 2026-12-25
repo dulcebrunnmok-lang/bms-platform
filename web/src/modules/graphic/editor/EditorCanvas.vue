@@ -50,6 +50,7 @@
           @pointerleave="onElementLeave(item.id)"
           @dblclick.stop="onElementDoubleClick(item)"
         >
+          <rect class="element-hit" v-bind="hitBox(item)" fill="transparent" />
           <ElementRenderer
             :element="item"
             :state="EMPTY_ELEMENT_STATE"
@@ -138,7 +139,7 @@
       @blur="commitText"
     />
 
-    <div class="canvas-toolbar">
+    <div class="canvas-toolbar" @pointerdown.stop>
       <button type="button" class="tool" :class="{ active: grid }" title="显示网格" @click="toggleGrid">
         <ToolIcon name="grid" :size="14" />
       </button>
@@ -736,6 +737,17 @@ function contentTargets(excluded: Set<string>): ElementBox[] {
 function elementBoxOf(id: string): ElementBox | null {
   const element = props.content.elements.find((item) => item.id === id)
   return element == null ? null : elementBox(element)
+}
+
+/** 图元的点选热区：比图形本身略大，细线/文本也能轻松选中。 */
+function hitBox(element: GraphicElement): ElementBox {
+  const frame = outlineBox(elementBox(element))
+  return {
+    x: frame.x - 2,
+    y: frame.y - 2,
+    width: Math.max(frame.width, 4) + 4,
+    height: Math.max(frame.height, 4) + 4,
+  }
 }
 
 function isBox(value: ElementBox | null): value is ElementBox {
