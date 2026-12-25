@@ -3,6 +3,7 @@ package com.bms.platform.energy.app;
 import com.bms.platform.asset.api.ProjectLookup;
 import com.bms.platform.energy.api.EnergyReportApi;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,15 @@ public class EnergyReportService implements EnergyReportApi {
         return queryService.query(projectId, command).items().stream()
                 .map(item -> new EnergyUsageRow(item.statTime(), item.usage(), item.carbonKg(),
                         item.quality() == null ? null : item.quality().name()))
+                .toList();
+    }
+
+    @Override
+    public List<HourlyUsageRow> hourly(long projectId, String energyType, OffsetDateTime from,
+            OffsetDateTime to) {
+        var command = new EnergyQueryCommand("PROJECT", List.of(), energyType, "HOUR", from, to, "NONE");
+        return queryService.query(projectId, command).items().stream()
+                .map(item -> new HourlyUsageRow(item.statTime(), item.usage()))
                 .toList();
     }
 }

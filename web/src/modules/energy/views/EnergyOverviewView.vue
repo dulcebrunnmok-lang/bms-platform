@@ -107,6 +107,64 @@
         </tbody>
       </table>
     </section>
+
+    <section v-if="canReadAi" class="panel">
+      <div class="panel-head">
+        <h3 class="panel-title">AI 能耗异常（近 7 天）</h3>
+        <button type="button" class="tool-button" @click="loadAiAnomalies">刷新</button>
+      </div>
+      <p v-if="aiHint != null" class="panel-hint">{{ aiHint }}</p>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>表 / 区域</th>
+            <th>实际用量</th>
+            <th>基线</th>
+            <th>分数</th>
+            <th>原因</th>
+            <th>反馈</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="anomaly in aiAnomalies" :key="anomaly.id">
+            <td>{{ formatAiTime(anomaly.at) }}</td>
+            <td>{{ anomaly.meterId }}</td>
+            <td>{{ formatValue(anomaly.actualUsage) }}</td>
+            <td>{{ formatValue(anomaly.expectedUsage) }}</td>
+            <td>{{ formatValue(anomaly.score) }}</td>
+            <td>{{ anomalyReason(anomaly.reason) }}</td>
+            <td class="ai-feedback">
+              <span v-if="anomaly.feedback === 'CONFIRMED'" class="ai-tag ok">已确认</span>
+              <span v-else-if="anomaly.feedback === 'FALSE_POSITIVE'" class="ai-tag muted">
+                误报
+              </span>
+              <template v-else>
+                <button
+                  v-if="canFeedbackAi"
+                  type="button"
+                  class="link-button"
+                  @click="feedback(anomaly.id, 'CONFIRMED')"
+                >
+                  确认
+                </button>
+                <button
+                  v-if="canFeedbackAi"
+                  type="button"
+                  class="link-button danger-text"
+                  @click="feedback(anomaly.id, 'FALSE_POSITIVE')"
+                >
+                  误报
+                </button>
+              </template>
+            </td>
+          </tr>
+          <tr v-if="aiAnomalies.length === 0">
+            <td colspan="7" class="empty">近 7 天未发现能耗异常</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
   </section>
 </template>
 
@@ -125,6 +183,7 @@ import {
   type EnergyQueryResult,
   type EnergyType,
 } from '@/api/energy'
+import { aiApi, type Anomaly } from '@/api/ai'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 
@@ -152,6 +211,10 @@ const ENERGY_TYPES: { value: EnergyType; label: string }[] = [
 
 const auth = useAuthStore()
 
+const canReadAi = computed(() => auth.hasPermission('ai:anomaly:read'))
+
+const canFeedbackAi = computed(() => auth.hasPermission('ai:anomaly:feedback'))
+
 const energyType = ref<EnergyType>('ELEC')
 
 const granularity = ref<'DAY' | 'MONTH'>('DAY')
@@ -169,6 +232,10 @@ const categories = ref<EnergyCategory[]>([])
 const shareItems = ref<{ dimId: string; usage: number; quality: string }[]>([])
 
 const loading = ref(false)
+
+const aiAnomalies = ref<Anomaly[]>([])
+
+const aiHint = ref<string | null>(null)
 
 const errorMessage = ref<string | null>(null)
 
@@ -203,6 +270,7 @@ const incompleteHint = computed(() => {
 onMounted(() => {
   window.addEventListener('resize', resizeCharts)
   void reload()
+  void loadAiAnomalies()
 })
 
 onBeforeUnmount(() => {
@@ -361,6 +429,47 @@ function resizeCharts(): void {
 
 function round(value: number): number {
   return Math.round(value * 100) / 100
+}
+
+async function loadAiAnomalies(): Promise<void> {
+  if (!canReadAi.value) {
+    return
+  }
+  const to = new Date()
+  const from = new Date(to.getTime() - 7 * 24 * 60 * 60 * 1000)
+  try {
+    aiAnomalies.value = (
+      await aiApi.listAnomalies({ from: from.toISOString(), to: to.toISOString(), size: 20 })
+    ).items
+    aiHint.value = null
+  } catch {
+    aiAnomalies.value = []
+    aiHint.value = 'AI 分析服务暂不可用，不影响其他能耗功能'
+  }
+}
+
+async function feedback(id: string, value: 'CONFIRMED' | 'FALSE_POSITIVE'): Promise<void> {
+  try {
+    const updated = await aiApi.feedback(id, value)
+    aiAnomalies.value = aiAnomalies.value.map((item) => (item.id === updated.id ? updated : item))
+  } catch (error) {
+    aiHint.value = error instanceof ApiError ? error.message : '反馈失败，请稍后重试'
+  }
+}
+
+function anomalyReason(reason: string | undefined): string {
+  if (reason === 'NIGHT_NOT_OFF') {
+    return '夜间未关闭'
+  }
+  if (reason === 'USAGE_SPIKE') {
+    return '用量突增'
+  }
+  return '用量异常'
+}
+
+function formatAiTime(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', { hour12: false })
 }
 
 function formatValue(value: number | null | undefined): string {
@@ -608,5 +717,52 @@ function toIso(value: string, endOfDay = false): string {
   margin-left: 6px;
   font-size: 11px;
   color: #b45309;
+}
+.tool-button {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--bms-border);
+  border-radius: 4px;
+  background: var(--bms-bg);
+  color: var(--bms-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ai-feedback {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #2563eb;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.danger-text {
+  color: #b91c1c;
+}
+
+.ai-tag {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #f1f5f9;
+  color: var(--bms-text-secondary);
+  font-size: 11px;
+}
+
+.ai-tag.ok {
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.ai-tag.muted {
+  background: #f1f5f9;
+  color: var(--bms-text-secondary);
 }
 </style>

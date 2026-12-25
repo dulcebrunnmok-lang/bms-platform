@@ -262,11 +262,26 @@ class ReportIntegrationTest {
 
         @Bean
         EnergyReportApi energyReportApi() {
-            return (projectId, energyType, granularity, from, to) -> List.of(
-                    new EnergyReportApi.EnergyUsageRow(from.atStartOfDay(ZoneId.of("Asia/Shanghai"))
-                            .toOffsetDateTime(), new BigDecimal("100.00"), new BigDecimal("50.00"), "GOOD"),
-                    new EnergyReportApi.EnergyUsageRow(from.plusDays(1).atStartOfDay(ZoneId.of("Asia/Shanghai"))
-                            .toOffsetDateTime(), new BigDecimal("50.00"), new BigDecimal("25.00"), "GOOD"));
+            return new EnergyReportApi() {
+
+                @Override
+                public List<EnergyUsageRow> usage(long projectId, String energyType, String granularity,
+                        LocalDate from, LocalDate to) {
+                    return List.of(
+                            new EnergyUsageRow(from.atStartOfDay(ZoneId.of("Asia/Shanghai"))
+                                    .toOffsetDateTime(), new BigDecimal("100.00"),
+                                    new BigDecimal("50.00"), "GOOD"),
+                            new EnergyUsageRow(from.plusDays(1).atStartOfDay(ZoneId.of("Asia/Shanghai"))
+                                    .toOffsetDateTime(), new BigDecimal("50.00"),
+                                    new BigDecimal("25.00"), "GOOD"));
+                }
+
+                @Override
+                public List<HourlyUsageRow> hourly(long projectId, String energyType,
+                        OffsetDateTime from, OffsetDateTime to) {
+                    return List.of();
+                }
+            };
         }
 
         @Bean
