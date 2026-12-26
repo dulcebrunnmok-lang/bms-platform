@@ -33,6 +33,10 @@ public final class EnergyPermissionCodes {
 
     public static final String SUMMARY_RECALC = "nrg:summary:recalc";
 
+    public static final String TARIFF_READ = "nrg:tariff:read";
+
+    public static final String TARIFF_WRITE = "nrg:tariff:write";
+
     private EnergyPermissionCodes() {
     }
 }

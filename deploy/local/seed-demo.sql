@@ -338,4 +338,15 @@ SELECT * FROM (VALUES
        feedback_note, feedback_at)
 WHERE NOT EXISTS (SELECT 1 FROM ai_anomaly WHERE ai_anomaly.id = v.id);
 
+-- 9. 能耗费率（费率与账单页面出账用） -------------------------------------------
+INSERT INTO energy_tariff (id, project_id, energy_type, price, currency, effective_from, note, created_by)
+SELECT 1911000000000000001, 1900000000000000001, 'ELEC', 0.7800, 'CNY',
+       TIMESTAMPTZ '2025-01-01 00:00:00+08', '园区一般工商业电价（演示）', 1900000000000000002
+WHERE NOT EXISTS (SELECT 1 FROM energy_tariff WHERE id = 1911000000000000001);
+
+INSERT INTO energy_tariff (id, project_id, energy_type, price, currency, effective_from, note, created_by)
+SELECT 1911000000000000002, 1900000000000000001, 'WATER', 4.2000, 'CNY',
+       TIMESTAMPTZ '2025-01-01 00:00:00+08', '自来水单价（演示）', 1900000000000000002
+WHERE NOT EXISTS (SELECT 1 FROM energy_tariff WHERE id = 1911000000000000002);
+
 COMMIT;

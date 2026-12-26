@@ -109,6 +109,7 @@ const groups: NavGroup[] = [
       { to: '/energy', label: '能耗总览', permission: 'nrg:summary:read', exact: true },
       { to: '/energy/analysis', label: '分项与排名', permission: 'nrg:summary:read' },
       { to: '/energy/meters', label: '计量与结算', permission: 'nrg:settlement:read' },
+      { to: '/energy/tariffs', label: '费率与账单', permission: 'nrg:tariff:read' },
       { to: '/ai/anomalies', label: 'AI 能耗异常', permission: 'ai:anomaly:read' },
     ],
   },

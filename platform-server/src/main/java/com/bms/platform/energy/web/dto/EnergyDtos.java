@@ -174,4 +174,24 @@ public final class EnergyDtos {
 
     public record KpiResponse(List<KpiItemResponse> items) {
     }
+
+    public record TariffRequest(@NotBlank String energyType, @NotNull BigDecimal price, String currency,
+            @NotNull OffsetDateTime effectiveFrom, OffsetDateTime effectiveTo, String note) {
+    }
+
+    public record TariffResponse(String id, String energyType, BigDecimal price, String currency,
+            OffsetDateTime effectiveFrom, OffsetDateTime effectiveTo, String note, String createdBy) {
+    }
+
+    public record BillRowResponse(String meterId, String code, String name, String energyType,
+            String unit, BigDecimal usage, BigDecimal price, BigDecimal amount) {
+    }
+
+    public record BillTotalResponse(String energyType, String unit, BigDecimal usage,
+            BigDecimal amount) {
+    }
+
+    public record BillResponse(String month, List<BillRowResponse> rows,
+            List<BillTotalResponse> totals, List<String> missingTariffMeters) {
+    }
 }

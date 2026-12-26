@@ -97,6 +97,12 @@ const router = createRouter({
           meta: { title: '计量拓扑与日结算', permission: 'nrg:settlement:read' },
         },
         {
+          path: 'energy/tariffs',
+          name: 'energy-tariffs',
+          component: () => import('@/modules/energy/views/TariffBillsView.vue'),
+          meta: { title: '费率与账单', permission: 'nrg:tariff:read' },
+        },
+        {
           path: 'ai/anomalies',
           name: 'ai-anomalies',
           component: () => import('@/modules/ai/views/AiAnomaliesView.vue'),

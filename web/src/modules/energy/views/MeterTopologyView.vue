@@ -6,6 +6,7 @@
         <p class="page-subtitle">只能修正日结算结果，不能修改原始读数；修正必须填写原因</p>
       </div>
       <div class="toolbar">
+        <el-button v-if="canWrite" type="primary" @click="openCreateMeter">新建计量表</el-button>
         <el-button :loading="loading" @click="loadTree()">刷新</el-button>
       </div>
     </header>
@@ -71,6 +72,20 @@
               <el-option label="不完整" value="INCOMPLETE" />
             </el-select>
             <el-button type="primary" :loading="loading" @click="loadSettlements()">查询</el-button>
+            <el-button
+              v-if="canWrite && selectedMeter != null"
+              @click="openEditMeter"
+            >
+              编辑表
+            </el-button>
+            <el-button v-if="canWrite && selectedMeter != null" @click="openRatios">倍率</el-button>
+            <el-button
+              :loading="recalculating"
+              :disabled="selectedMeter == null"
+              @click="recalculate"
+            >
+              重算本期
+            </el-button>
           </div>
 
           <el-alert
@@ -170,16 +185,179 @@
         <el-button type="primary" :loading="saving" @click="submitAdjust">确认修正</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog
+      v-model="meterDialog"
+      :title="editingMeter == null ? '新建计量表' : '编辑计量表'"
+      width="560px"
+    >
+      <el-form label-width="104px">
+        <el-form-item label="编号" required>
+          <el-input
+            v-model.trim="draft.code"
+            placeholder="如 M-EM1-D"
+            :disabled="editingMeter != null"
+          />
+        </el-form-item>
+        <el-form-item label="名称" required>
+          <el-input v-model.trim="draft.name" placeholder="如 1# 应急照明回路" />
+        </el-form-item>
+        <el-form-item label="表类型">
+          <el-select v-model="draft.meterKind" style="width: 100%">
+            <el-option label="物理表（绑定点位）" value="PHYSICAL" />
+            <el-option label="虚拟表（公式计算）" value="VIRTUAL" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="能源类型">
+          <el-select v-model="draft.energyType" style="width: 100%">
+            <el-option
+              v-for="item in ENERGY_TYPES"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="单位">
+          <el-input v-model.trim="draft.unit" />
+        </el-form-item>
+        <el-form-item v-if="draft.meterKind === 'PHYSICAL'" label="累加点位" required>
+          <el-select
+            v-model="draft.pointId"
+            filterable
+            clearable
+            style="width: 100%"
+            placeholder="仅显示累加值（ACCUM）点位"
+          >
+            <el-option
+              v-for="point in accumPoints"
+              :key="point.id"
+              :label="`${point.name}（${point.code}）`"
+              :value="point.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-else label="计算公式" required>
+          <el-input
+            v-model.trim="draft.formula"
+            placeholder="引用其它表编号，如 M-EM1-A + M-EM1-B"
+          />
+        </el-form-item>
+        <el-form-item label="上级表">
+          <el-select
+            v-model="draft.parentId"
+            clearable
+            style="width: 100%"
+            placeholder="不选表示顶层表"
+          >
+            <el-option
+              v-for="meter in parentOptions"
+              :key="meter.id"
+              :label="`${meter.name}（${meter.code}）`"
+              :value="meter.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="分项编码">
+          <el-select
+            v-model="draft.categoryCode"
+            clearable
+            style="width: 100%"
+            placeholder="用于分项占比统计"
+          >
+            <el-option
+              v-for="category in categories"
+              :key="category.code"
+              :label="`${category.name}（${category.code}）`"
+              :value="category.code"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="计入账单">
+          <el-switch v-model="draft.isBilling" />
+        </el-form-item>
+        <el-form-item label="损耗阈值 %">
+          <el-input-number
+            v-model="draft.lossThresholdPct"
+            :min="0"
+            :max="100"
+            :precision="2"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="启用">
+          <el-switch v-model="draft.enabled" />
+        </el-form-item>
+      </el-form>
+      <el-alert
+        v-if="meterError != null"
+        :title="meterError"
+        type="error"
+        :closable="false"
+        show-icon
+      />
+      <template #footer>
+        <el-button @click="meterDialog = false">取消</el-button>
+        <el-button type="primary" :loading="meterSaving" @click="submitMeter">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="ratioDialog" title="倍率历史" width="640px">
+      <p class="dialog-hint">倍率只增不改：新增记录后，原记录自动截止到新记录生效前一天。</p>
+      <el-table :data="ratios" size="small" border empty-text="暂无倍率记录">
+        <el-table-column label="生效时间" min-width="150">
+          <template #default="{ row }">{{ formatTime(row.effectiveFrom) }}</template>
+        </el-table-column>
+        <el-table-column prop="ctRatio" label="CT" width="70" />
+        <el-table-column prop="ptRatio" label="PT" width="70" />
+        <el-table-column prop="multiplier" label="倍率" width="80" />
+        <el-table-column prop="reason" label="原因" min-width="140" />
+      </el-table>
+      <el-form label-width="96px" class="ratio-form">
+        <el-form-item label="CT 变比">
+          <el-input-number v-model="ratioDraft.ctRatio" :min="0" :precision="2" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="PT 变比">
+          <el-input-number v-model="ratioDraft.ptRatio" :min="0" :precision="2" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="倍率" required>
+          <el-input-number v-model="ratioDraft.multiplier" :min="0" :precision="4" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="生效时间" required>
+          <el-date-picker
+            v-model="ratioDraft.effectiveFrom"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ssZ"
+            placeholder="选择生效时间"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="原因" required>
+          <el-input v-model.trim="ratioDraft.reason" placeholder="如 CT 更换为 75/5" />
+        </el-form-item>
+      </el-form>
+      <el-alert v-if="ratioError != null" :title="ratioError" type="error" :closable="false" show-icon />
+      <template #footer>
+        <el-button @click="ratioDialog = false">关闭</el-button>
+        <el-button type="primary" :loading="ratioSaving" @click="submitRatio">新增倍率</el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
+import { assetApi, type Point } from '@/api/assets'
 import {
   energyApi,
+  type EnergyCategory,
   type EnergyMeter,
+  type EnergyMeterDraft,
   type EnergyMeterNode,
+  type EnergyMeterRatio,
+  type EnergyMeterRatioDraft,
   type EnergySettlement,
 } from '@/api/energy'
 import { ApiError } from '@/api/http'
@@ -189,6 +367,15 @@ import MeterTreeNode from '../components/MeterTreeNode.vue'
 import QualityTag from '../components/QualityTag.vue'
 
 const auth = useAuthStore()
+
+const ENERGY_TYPES = [
+  { value: 'ELEC', label: '电' },
+  { value: 'WATER', label: '水' },
+  { value: 'GAS', label: '燃气' },
+  { value: 'COOLING', label: '冷量' },
+  { value: 'HEATING', label: '热量' },
+  { value: 'STEAM', label: '蒸汽' },
+] as const
 
 const tree = ref<EnergyMeterNode[]>([])
 
@@ -220,6 +407,41 @@ const adjustReason = ref('')
 
 const adjustError = ref<string | null>(null)
 
+const canWrite = computed(() => auth.hasPermission('nrg:meter:write'))
+
+const recalculating = ref(false)
+
+const meterDialog = ref(false)
+
+const meterSaving = ref(false)
+
+const meterError = ref<string | null>(null)
+
+const editingMeter = ref<EnergyMeter | null>(null)
+
+const draft = ref<EnergyMeterDraft>(emptyDraft())
+
+const points = ref<Point[]>([])
+
+const categories = ref<EnergyCategory[]>([])
+
+const ratioDialog = ref(false)
+
+const ratioSaving = ref(false)
+
+const ratioError = ref<string | null>(null)
+
+const ratios = ref<EnergyMeterRatio[]>([])
+
+const ratioDraft = ref<EnergyMeterRatioDraft>(emptyRatioDraft())
+
+const accumPoints = computed(() => points.value.filter((point) => point.valueType === 'ACCUM'))
+
+/** 上级表候选：排除自身，避免把表挂到自己下面。 */
+const parentOptions = computed(() =>
+  meters.value.filter((meter) => meter.id !== editingMeter.value?.id),
+)
+
 const meters = computed(() => flatten(tree.value))
 
 const selectedMeter = computed<EnergyMeter | null>(() => {
@@ -229,6 +451,7 @@ const selectedMeter = computed<EnergyMeter | null>(() => {
 
 onMounted(() => {
   void loadTree()
+  void loadCategories()
 })
 
 watch(
@@ -343,6 +566,234 @@ async function submitAdjust(): Promise<void> {
   } finally {
     saving.value = false
   }
+}
+
+async function recalculate(): Promise<void> {
+  const meter = selectedMeter.value
+  if (meter == null) {
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `将按原始读数重算「${meter.name}」在 ${fromDate.value} 至 ${toDate.value} 的日结算，人工修正会被覆盖。`,
+      '重算日结算',
+      { type: 'warning', confirmButtonText: '确认重算', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  recalculating.value = true
+  errorMessage.value = null
+  try {
+    const task = await energyApi.recalculate({
+      meterIds: [meter.id],
+      from: fromDate.value,
+      to: toDate.value,
+    })
+    successMessage.value = `重算任务已提交（${task.taskId}），完成后刷新即可看到结果`
+    await loadSettlements()
+  } catch (error) {
+    errorMessage.value = toMessage(error)
+  } finally {
+    recalculating.value = false
+  }
+}
+
+function openCreateMeter(): void {
+  editingMeter.value = null
+  draft.value = emptyDraft()
+  meterError.value = null
+  meterDialog.value = true
+  void ensurePoints()
+}
+
+function openEditMeter(): void {
+  const meter = selectedMeter.value
+  if (meter == null) {
+    return
+  }
+  editingMeter.value = meter
+  draft.value = {
+    code: meter.code,
+    name: meter.name,
+    meterKind: meter.meterKind,
+    pointId: meter.pointId ?? null,
+    formula: meter.formula ?? null,
+    energyType: meter.energyType,
+    unit: meter.unit,
+    parentId: meter.parentId ?? null,
+    categoryCode: meter.categoryCode ?? null,
+    isBilling: meter.isBilling,
+    rolloverValue: meter.rolloverValue ?? null,
+    maxHourlyUsage: meter.maxHourlyUsage ?? null,
+    lossThresholdPct: meter.lossThresholdPct ?? null,
+    enabled: meter.enabled,
+    version: meter.version,
+  }
+  meterError.value = null
+  meterDialog.value = true
+  void ensurePoints()
+}
+
+async function submitMeter(): Promise<void> {
+  const value = cleanDraft(draft.value)
+  if (value.code.trim() === '' || value.name.trim() === '') {
+    meterError.value = '编号与名称必填'
+    return
+  }
+  if (value.meterKind === 'PHYSICAL' && value.pointId == null) {
+    meterError.value = '物理表必须绑定一个累加点位'
+    return
+  }
+  if (value.meterKind === 'VIRTUAL' && (value.formula ?? '').trim() === '') {
+    meterError.value = '虚拟表必须填写计算公式'
+    return
+  }
+  meterSaving.value = true
+  meterError.value = null
+  try {
+    if (editingMeter.value == null) {
+      const created = await energyApi.createMeter(value)
+      ElMessage.success(`计量表「${created.name}」已建档`)
+      meterDialog.value = false
+      await loadTree()
+      selectedMeterId.value = created.id
+      await loadSettlements()
+    } else {
+      await energyApi.updateMeter(editingMeter.value.id, value)
+      ElMessage.success('计量表已更新')
+      meterDialog.value = false
+      await loadTree()
+    }
+  } catch (error) {
+    meterError.value = toMessage(error)
+  } finally {
+    meterSaving.value = false
+  }
+}
+
+async function openRatios(): Promise<void> {
+  const meter = selectedMeter.value
+  if (meter == null) {
+    return
+  }
+  ratioDraft.value = emptyRatioDraft()
+  ratioError.value = null
+  ratioDialog.value = true
+  await loadRatios(meter.id)
+}
+
+async function loadRatios(meterId: string): Promise<void> {
+  try {
+    ratios.value = await energyApi.meterRatios(meterId)
+  } catch (error) {
+    ratioError.value = toMessage(error)
+  }
+}
+
+async function submitRatio(): Promise<void> {
+  const meter = selectedMeter.value
+  if (meter == null) {
+    return
+  }
+  const value = ratioDraft.value
+  if (!Number.isFinite(value.multiplier) || value.multiplier <= 0) {
+    ratioError.value = '倍率必须大于 0'
+    return
+  }
+  if (value.effectiveFrom.trim() === '') {
+    ratioError.value = '请选择生效时间'
+    return
+  }
+  if (value.reason.trim() === '') {
+    ratioError.value = '必须填写倍率变更原因'
+    return
+  }
+  ratioSaving.value = true
+  ratioError.value = null
+  try {
+    await energyApi.addMeterRatio(meter.id, value)
+    ElMessage.success('倍率记录已新增')
+    ratioDraft.value = emptyRatioDraft()
+    await loadRatios(meter.id)
+  } catch (error) {
+    ratioError.value = toMessage(error)
+  } finally {
+    ratioSaving.value = false
+  }
+}
+
+async function loadCategories(): Promise<void> {
+  try {
+    categories.value = await energyApi.categories()
+  } catch {
+    categories.value = []
+  }
+}
+
+async function ensurePoints(): Promise<void> {
+  if (points.value.length > 0) {
+    return
+  }
+  try {
+    points.value = (await assetApi.listPoints({ size: 500 })).items
+  } catch (error) {
+    meterError.value = toMessage(error)
+  }
+}
+
+function cleanDraft(value: EnergyMeterDraft): EnergyMeterDraft {
+  return {
+    ...value,
+    pointId: value.meterKind === 'PHYSICAL' ? (value.pointId ?? null) : null,
+    formula: value.meterKind === 'VIRTUAL' ? (value.formula ?? null) : null,
+    parentId: value.parentId === '' ? null : (value.parentId ?? null),
+    categoryCode: value.categoryCode === '' ? null : (value.categoryCode ?? null),
+    rolloverValue: value.rolloverValue ?? null,
+    maxHourlyUsage: value.maxHourlyUsage ?? null,
+  }
+}
+
+function emptyDraft(): EnergyMeterDraft {
+  return {
+    code: '',
+    name: '',
+    meterKind: 'PHYSICAL',
+    pointId: null,
+    formula: null,
+    energyType: 'ELEC',
+    unit: 'kWh',
+    parentId: null,
+    categoryCode: null,
+    isBilling: true,
+    lossThresholdPct: 5,
+    enabled: true,
+    version: null,
+  }
+}
+
+function emptyRatioDraft(): EnergyMeterRatioDraft {
+  return {
+    ctRatio: null,
+    ptRatio: null,
+    multiplier: 1,
+    effectiveFrom: isoOffsetNow(),
+    reason: '',
+  }
+}
+
+function formatTime(value: string): string {
+  return value.replace('T', ' ').slice(0, 19)
+}
+
+/** 当前本地时间按 OffsetDateTime 形式输出（Element Plus 的 Z 占位符同格式）。 */
+function isoOffsetNow(): string {
+  const date = new Date()
+  const pad = (input: number): string => `${input}`.padStart(2, '0')
+  const offset = -date.getTimezoneOffset()
+  const sign = offset >= 0 ? '+' : '-'
+  const abs = Math.abs(offset)
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
 }
 
 function formatValue(value: number): string {
