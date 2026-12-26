@@ -178,6 +178,20 @@ services:
     restart: unless-stopped
     networks: [bms]
 
+  analytics-service:
+    # AI 能耗异常检测（可选）：镜像需能拉取 python:3.12-slim 并联网 pip 安装，
+    # 网络受限时可跳过，平台在检测调用失败时降级（AI 页面仍可查看历史异常）。
+    #   docker compose --env-file deploy/compose/.env.local -f deploy/compose/docker-compose.local.yml --profile ai up -d analytics-service
+    profiles: ["ai"]
+    image: bms/analytics-service:${BMS_VERSION}
+    build:
+      context: ../..
+      dockerfile: analytics-service/Dockerfile
+    environment:
+      TZ: ${TZ}
+    restart: unless-stopped
+    networks: [bms]
+
   web:
     image: bms/web:${BMS_VERSION}
     build:
