@@ -806,7 +806,7 @@ defineExpose({ fit, zoomIn, zoomOut })
 
 .selection-box {
   fill: none;
-  stroke: #2563eb;
+  stroke: var(--bms-primary);
   pointer-events: none;
 }
 
@@ -823,14 +823,14 @@ defineExpose({ fit, zoomIn, zoomOut })
 
 .marquee {
   fill: rgba(37, 99, 235, 0.08);
-  stroke: #2563eb;
+  stroke: var(--bms-primary);
   stroke-dasharray: 4 3;
   pointer-events: none;
 }
 
 .handle {
   fill: #ffffff;
-  stroke: #2563eb;
+  stroke: var(--bms-primary);
   stroke-width: 1.5;
 }
 
@@ -842,7 +842,7 @@ defineExpose({ fit, zoomIn, zoomOut })
   position: absolute;
   z-index: 3;
   padding: 0 2px;
-  border: 1px solid #2563eb;
+  border: 1px solid var(--bms-primary);
   border-radius: 3px;
   background: #ffffff;
   color: #0f172a;
@@ -889,7 +889,7 @@ defineExpose({ fit, zoomIn, zoomOut })
 
 .tool.active {
   background: #eff6ff;
-  color: #1d4ed8;
+  color: var(--bms-primary-hover);
 }
 
 .toolbar-divider {

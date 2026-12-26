@@ -369,7 +369,7 @@ async function reload(): Promise<void> {
   const to = toIso(toDate.value, true)
   try {
     const [kpiResult, trend, categoriesResult, share] = await Promise.all([
-      energyApi.kpi(from, to),
+      energyApi.kpi(fromDate.value, toDate.value),
       energyApi.query({
         dimension: 'PROJECT',
         energyType: energyType.value,

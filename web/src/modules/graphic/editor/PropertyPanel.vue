@@ -625,7 +625,7 @@ function selectValue(event: Event): string {
   padding: 1px 7px;
   border-radius: 999px;
   background: #eff6ff;
-  color: #1d4ed8;
+  color: var(--bms-primary-hover);
   font-size: 11px;
   font-weight: 600;
 }
@@ -796,7 +796,7 @@ function selectValue(event: Event): string {
 
 .upload:hover {
   border-color: #93c5fd;
-  color: #1d4ed8;
+  color: var(--bms-primary-hover);
 }
 
 .upload input {

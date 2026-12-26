@@ -187,7 +187,7 @@ function onDragStart(event: DragEvent, kind: 'shape' | 'symbol', code: string): 
 }
 
 .shape-icon {
-  color: #2563eb;
+  color: var(--bms-primary);
 }
 
 .search-box {

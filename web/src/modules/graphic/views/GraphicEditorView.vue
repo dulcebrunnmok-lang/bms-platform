@@ -1,56 +1,83 @@
 <template>
-  <section class="graphic-editor">
-    <header class="editor-head">
-      <RouterLink class="back" :to="{ name: 'graphics' }">← 返回</RouterLink>
-      <h2 class="page-title">{{ meta.name === '' ? '未命名画面' : meta.name }}</h2>
-      <span v-if="publishedVersion > 0" class="badge">已发布 v{{ publishedVersion }}</span>
-      <span v-if="dirty" class="dirty">未保存</span>
-      <span class="canvas-size">{{ content.width }} × {{ content.height }}</span>
-      <span class="spacer" />
+  <section class="page editor-page">
+    <header class="page-head">
+      <div class="head-main">
+        <RouterLink class="back" :to="{ name: 'graphics' }">← 返回组态画面</RouterLink>
+        <div class="head-text">
+          <h2 class="page-title">{{ meta.name === '' ? '未命名画面' : meta.name }}</h2>
+          <div class="head-meta">
+            <el-tag size="small" effect="plain">{{ kindLabel }}</el-tag>
+            <el-tag v-if="publishedVersion > 0" size="small" type="success" effect="plain">
+              已发布 v{{ publishedVersion }}
+            </el-tag>
+            <el-tag v-if="dirty" size="small" type="warning" effect="plain">未保存</el-tag>
+            <span class="hint">画布 {{ content.width }} × {{ content.height }}</span>
+            <span v-if="meta.kind === 'EQUIP_TEMPLATE' && meta.equipType !== ''" class="hint">
+              设备类型 {{ meta.equipType }}
+            </span>
+          </div>
+        </div>
+      </div>
 
-      <button type="button" class="icon-button" title="撤销 (Ctrl+Z)" :disabled="!canUndo" @click="editor.undo()">
-        <ToolIcon name="undo" />
-      </button>
-      <button type="button" class="icon-button" title="重做 (Ctrl+Shift+Z)" :disabled="!canRedo" @click="editor.redo()">
-        <ToolIcon name="redo" />
-      </button>
-      <span class="divider" />
-      <button type="button" class="tool-button" :disabled="saving || loading" @click="save()">
-        <ToolIcon name="save" />
-        {{ saving ? '保存中…' : '保存草稿' }}
-      </button>
-      <button type="button" class="tool-button" :disabled="!hasContent" @click="previewVisible = true">
-        <ToolIcon name="preview" />
-        预览
-      </button>
-      <button
-        type="button"
-        class="tool-button primary"
-        :disabled="publishing || loading || !hasContent"
-        @click="publish()"
-      >
-        <ToolIcon name="publish" />
-        {{ publishing ? '发布中…' : '发布' }}
-      </button>
+      <div class="toolbar">
+        <el-button :disabled="!canUndo" title="撤销 (Ctrl+Z)" @click="editor.undo()">
+          <span class="btn-label"><ToolIcon name="undo" />撤销</span>
+        </el-button>
+        <el-button :disabled="!canRedo" title="重做 (Ctrl+Shift+Z)" @click="editor.redo()">
+          <span class="btn-label"><ToolIcon name="redo" />重做</span>
+        </el-button>
+        <el-button :loading="saving" :disabled="loading" @click="save()">
+          <span class="btn-label"><ToolIcon name="save" />保存草稿</span>
+        </el-button>
+        <el-button :disabled="!hasContent" @click="previewVisible = true">
+          <span class="btn-label"><ToolIcon name="preview" />预览</span>
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="publishing"
+          :disabled="loading || !hasContent"
+          @click="publish()"
+        >
+          <span class="btn-label"><ToolIcon name="publish" />发布</span>
+        </el-button>
+      </div>
     </header>
 
-    <p v-if="errorMessage != null" class="page-error" role="alert">{{ errorMessage }}</p>
-    <p v-if="notice != null" class="page-notice" role="status">{{ notice }}</p>
+    <el-alert
+      v-if="errorMessage != null"
+      :title="errorMessage"
+      type="error"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
+      v-if="notice != null"
+      :title="notice"
+      type="success"
+      :closable="false"
+      show-icon
+    />
 
-    <p v-if="loading" class="placeholder">画面加载中…</p>
+    <el-skeleton v-if="loading" class="editor-loading" :rows="10" animated />
 
     <div v-else class="editor-shell">
-      <aside class="side-panel left">
-        <ElementPalette
-          :symbols="symbols"
-          :prepared="prepared"
-          @add-symbol="addSymbolAtCenter"
-          @add-shape="addShapeAtCenter"
-        />
+      <aside class="panel palette-panel">
+        <header class="panel-head">
+          <h3 class="panel-title">组件库</h3>
+          <span class="panel-hint">拖拽或点击添加</span>
+        </header>
+        <div class="palette-body">
+          <ElementPalette
+            :symbols="symbols"
+            :prepared="prepared"
+            @add-symbol="addSymbolAtCenter"
+            @add-shape="addShapeAtCenter"
+          />
+        </div>
       </aside>
 
       <div class="canvas-column">
-        <div class="editor-toolbar">
+        <div class="panel canvas-toolbar">
           <div class="tool-group">
             <span class="group-label">对齐</span>
             <button
@@ -115,7 +142,7 @@
           <span class="hint">已选 {{ selectedIds.length }} / 共 {{ content.elements.length }}</span>
         </div>
 
-        <div class="canvas-frame">
+        <div class="panel canvas-frame">
           <EditorCanvas
             v-model:grid="grid"
             :content="content"
@@ -134,79 +161,78 @@
         </div>
       </div>
 
-      <aside class="side-panel right">
-        <div class="side-tabs">
-          <button type="button" :class="{ active: tab === 'props' }" @click="tab = 'props'">
-            <ToolIcon name="props" :size="14" />
-            属性
-          </button>
-          <button type="button" :class="{ active: tab === 'layers' }" @click="tab = 'layers'">
-            <ToolIcon name="layers" :size="14" />
-            图层
-          </button>
-        </div>
-        <div class="side-body">
-          <PropertyPanel
-            v-if="tab === 'props'"
-            :element="primary"
-            :selection-count="selectedIds.length"
-            :kind="meta.kind"
-            :points="points"
-            :graphics="graphics"
-            :semantic-keys="semanticKeys"
-            :meta="meta"
-            :canvas="canvasSettings"
-            @update-element="onUpdateElement"
-            @update-style="onUpdateStyle"
-            @set-binding="onSetBinding"
-            @update-action="onUpdateAction"
-            @update-meta="onUpdateMeta"
-            @update-canvas="editor.setCanvas"
-            @update-background="editor.setBackgroundColor"
-            @reorder="editor.reorder"
-            @duplicate="editor.duplicateSelected"
-            @remove="editor.removeSelected"
-          />
-          <LayerPanel
-            v-else
-            :content="content"
-            :selected-ids="selectedIds"
-            :symbol-names="symbolNames"
-            @select="editor.selectElement"
-            @reorder="onLayerReorder"
-            @remove="onLayerRemove"
-          />
-        </div>
+      <aside class="panel inspector-panel">
+        <el-tabs v-model="tab" class="inspector-tabs" stretch>
+          <el-tab-pane label="属性" name="props">
+            <div class="side-body">
+              <PropertyPanel
+                :element="primary"
+                :selection-count="selectedIds.length"
+                :kind="meta.kind"
+                :points="points"
+                :graphics="graphics"
+                :semantic-keys="semanticKeys"
+                :meta="meta"
+                :canvas="canvasSettings"
+                @update-element="onUpdateElement"
+                @update-style="onUpdateStyle"
+                @set-binding="onSetBinding"
+                @update-action="onUpdateAction"
+                @update-meta="onUpdateMeta"
+                @update-canvas="editor.setCanvas"
+                @update-background="editor.setBackgroundColor"
+                @reorder="editor.reorder"
+                @duplicate="editor.duplicateSelected"
+                @remove="editor.removeSelected"
+              />
+            </div>
+          </el-tab-pane>
+          <el-tab-pane label="图层" name="layers">
+            <div class="side-body">
+              <LayerPanel
+                :content="content"
+                :selected-ids="selectedIds"
+                :symbol-names="symbolNames"
+                @select="editor.selectElement"
+                @reorder="onLayerReorder"
+                @remove="onLayerRemove"
+              />
+            </div>
+          </el-tab-pane>
+        </el-tabs>
       </aside>
     </div>
 
-    <Teleport to="body">
-      <div v-if="previewVisible" class="preview-mask" @click.self="previewVisible = false">
-        <div class="preview-dialog">
-          <header class="preview-head">
-            <strong>画面预览</strong>
-            <span class="hint">草稿内容，未解析实时值</span>
-            <span class="spacer" />
-            <RouterLink
-              v-if="publishedVersion > 0"
-              class="link"
-              :to="{ name: 'graphic-runtime', params: { id: graphicId } }"
-            >
-              在运行态打开
-            </RouterLink>
-            <button type="button" class="tool-button" @click="previewVisible = false">关闭</button>
-          </header>
-          <div class="preview-canvas">
-            <GraphicCanvas
-              :content="content"
-              :bound="previewBound"
-              :states="previewStates"
-              :symbols="prepared"
-            />
-          </div>
-        </div>
+    <el-dialog
+      v-model="previewVisible"
+      title="画面预览"
+      width="1200px"
+      top="5vh"
+      append-to-body
+      destroy-on-close
+    >
+      <div class="preview-meta">
+        <span class="hint">草稿内容，未解析实时值</span>
+        <RouterLink
+          v-if="publishedVersion > 0"
+          class="link"
+          :to="{ name: 'graphic-runtime', params: { id: graphicId } }"
+        >
+          在运行态打开
+        </RouterLink>
       </div>
-    </Teleport>
+      <div class="preview-canvas">
+        <GraphicCanvas
+          :content="content"
+          :bound="previewBound"
+          :states="previewStates"
+          :symbols="prepared"
+        />
+      </div>
+      <template #footer>
+        <el-button @click="previewVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -278,7 +304,7 @@ const semanticKeys = ref<string[]>([])
 
 const grid = ref(true)
 
-const tab = ref<'props' | 'layers'>('props')
+const tab = ref<string>('props')
 
 const loading = ref(false)
 
@@ -293,6 +319,13 @@ const errorMessage = ref<string | null>(null)
 const notice = ref<string | null>(null)
 
 const publishedVersion = computed(() => graphic.value?.publishedVersion ?? 0)
+
+const kindLabel = computed(() => {
+  if (meta.kind === 'EQUIP_TEMPLATE') {
+    return '设备模板'
+  }
+  return meta.kind === 'FLOOR_PLAN' ? '楼层平面' : '自定义画面'
+})
 
 const hasContent = computed(() => content.value.elements.length > 0)
 
@@ -697,61 +730,45 @@ function toMessage(error: unknown): string {
 </script>
 
 <style scoped>
-.graphic-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  height: calc(100vh - 108px);
-  min-height: 600px;
+.editor-page {
+  height: calc(100vh - 168px);
+  min-height: 560px;
 }
 
-.editor-head {
+.head-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.head-text {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.head-meta {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.page-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
 .back {
   color: var(--bms-text-secondary);
-  font-size: 13px;
+  font-size: 12px;
   text-decoration: none;
 }
 
 .back:hover {
-  color: #2563eb;
+  color: var(--bms-primary);
 }
 
-.badge {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-size: 12px;
-}
-
-.dirty {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: #fef3c7;
-  color: #b45309;
-  font-size: 12px;
-}
-
-.canvas-size {
-  color: var(--bms-text-secondary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.spacer {
-  flex: 1;
+.btn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .divider {
@@ -790,138 +807,67 @@ function toMessage(error: unknown): string {
   color: #b91c1c;
 }
 
-.tool-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 10px;
+.editor-loading {
+  flex: 1;
+  padding: 20px;
   border: 1px solid var(--bms-border);
-  border-radius: 5px;
+  border-radius: var(--bms-radius);
   background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.tool-button:hover:not(:disabled) {
-  border-color: #93c5fd;
-  color: #1d4ed8;
-}
-
-.tool-button:disabled {
-  color: var(--bms-text-secondary);
-  cursor: not-allowed;
-}
-
-.tool-button.primary {
-  border-color: #2563eb;
-  background: #2563eb;
-  color: #ffffff;
-}
-
-.tool-button.primary:hover:not(:disabled) {
-  background: #1d4ed8;
-  color: #ffffff;
-}
-
-.tool-button.primary:disabled {
-  border-color: #93c5fd;
-  background: #93c5fd;
-  color: #ffffff;
-}
-
-.page-error,
-.page-notice {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 5px;
-  font-size: 13px;
-}
-
-.page-error {
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.page-notice {
-  border: 1px solid #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-.placeholder {
-  margin: 0;
-  padding: 40px 12px;
-  border: 1px dashed var(--bms-border);
-  border-radius: 8px;
-  background: var(--bms-bg);
-  color: var(--bms-text-secondary);
-  font-size: 13px;
-  text-align: center;
 }
 
 .editor-shell {
   display: flex;
   flex: 1;
   min-height: 0;
-  gap: 10px;
+  gap: 14px;
 }
 
-.side-panel {
+.palette-panel {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--bms-border);
-  border-radius: 8px;
-  background: var(--bms-bg);
+  width: 236px;
+  flex: none;
   overflow: hidden;
 }
 
-.side-panel.left {
-  width: 224px;
-  flex: none;
-  overflow: auto;
-}
-
-.side-panel.right {
-  width: 320px;
-  flex: none;
-}
-
-.side-tabs {
-  display: flex;
-  flex: none;
-  border-bottom: 1px solid var(--bms-border);
-  background: var(--bms-bg-muted);
-}
-
-.side-tabs button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  flex: 1;
-  height: 34px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--bms-text-secondary);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.side-tabs button.active {
-  border-bottom-color: #2563eb;
-  background: var(--bms-bg);
-  color: #1d4ed8;
-  font-weight: 600;
-}
-
-.side-body {
+.palette-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
+}
+
+.inspector-panel {
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  flex: none;
+  overflow: hidden;
+}
+
+.inspector-panel :deep(.el-tabs) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.inspector-panel :deep(.el-tabs__header) {
+  margin: 0;
+  padding: 0 10px;
+}
+
+.inspector-panel :deep(.el-tabs__content) {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.inspector-panel :deep(.el-tab-pane) {
+  min-height: 100%;
+}
+
+.side-body {
+  min-height: 100%;
 }
 
 .canvas-column {
@@ -932,15 +878,12 @@ function toMessage(error: unknown): string {
   min-width: 0;
 }
 
-.editor-toolbar {
+.canvas-toolbar {
   display: flex;
   align-items: center;
   gap: 4px;
   flex-wrap: wrap;
-  padding: 4px 6px;
-  border: 1px solid var(--bms-border);
-  border-radius: 8px;
-  background: var(--bms-bg);
+  padding: 6px 8px;
 }
 
 .tool-group {
@@ -956,50 +899,68 @@ function toMessage(error: unknown): string {
 }
 
 .hint {
-  color: var(--bms-text-secondary);
   font-size: 12px;
+  color: var(--bms-text-secondary);
 }
 
 .canvas-frame {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 
-.preview-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
+.preview-meta {
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: rgba(15, 23, 42, 0.45);
-}
-
-.preview-dialog {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: min(1200px, 92vw);
-  height: min(760px, 86vh);
-  padding: 12px;
-  border-radius: 10px;
-  background: var(--bms-bg);
-}
-
-.preview-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 
 .preview-canvas {
-  flex: 1;
-  min-height: 0;
+  height: min(68vh, 720px);
+  overflow: hidden;
+  border: 1px solid var(--bms-border);
+  border-radius: var(--bms-radius-sm);
+  background: var(--bms-bg-muted);
 }
 
 .link {
-  color: #2563eb;
+  color: var(--bms-primary);
   font-size: 13px;
   text-decoration: none;
+}
+
+@media (max-width: 1280px) {
+  .palette-panel {
+    width: 204px;
+  }
+
+  .inspector-panel {
+    width: 300px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .editor-page {
+    height: auto;
+  }
+
+  .editor-shell {
+    flex-direction: column;
+  }
+
+  .palette-panel,
+  .inspector-panel {
+    width: 100%;
+  }
+
+  .palette-panel {
+    max-height: 240px;
+  }
+
+  .canvas-frame {
+    height: 60vh;
+  }
 }
 </style>

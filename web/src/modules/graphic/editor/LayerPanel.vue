@@ -156,7 +156,7 @@ function onClick(event: MouseEvent, id: string): void {
 .layer-row.selected {
   border-color: #bfdbfe;
   background: #eff6ff;
-  color: #1d4ed8;
+  color: var(--bms-primary-hover);
 }
 
 .layer-icon {
@@ -174,7 +174,7 @@ function onClick(event: MouseEvent, id: string): void {
 }
 
 .layer-row.selected .layer-name {
-  color: #1d4ed8;
+  color: var(--bms-primary-hover);
 }
 
 .bind-dot {
