@@ -61,11 +61,12 @@ public class PointController {
             @RequestParam(required = false) String equipType,
             @RequestParam(required = false) String spaceId,
             @RequestParam(required = false) String gatewayId,
-            @RequestParam(required = false) Boolean writable) {
+            @RequestParam(required = false) Boolean writable,
+            @RequestParam(required = false) String keyword) {
         long projectId = accessGuard.requireProject();
         PageResult<PointView> result = pointService.list(projectId, PageParams.of(page, size, sort), markers,
                 semanticKey, equipType, AssetIds.parseNullable(spaceId, "spaceId"),
-                AssetIds.parseNullable(gatewayId, "gatewayId"), writable);
+                AssetIds.parseNullable(gatewayId, "gatewayId"), writable, keyword);
         List<PointResponse> items = result.items().stream().map(mapper::toResponse).toList();
         return new PageResult<>(items, result.total(), result.page(), result.size());
     }

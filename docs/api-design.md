@@ -80,9 +80,9 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | CRUD | /spaces | `GET /spaces/tree` 返回整棵树；`POST /spaces/{id}:move` |
-| CRUD | /equipments | `POST /equipments:from-template` 按模板创建设备并生成点位骨架 |
+| CRUD | /equipments | 列表支持 `keyword`（编码或名称）、`equipType`、`spaceId`（含子树）过滤；`POST /equipments:from-template` 按模板创建设备并生成点位骨架 |
 | GET | /equipments/{id}/completeness | 与模板比对，列出缺失的必需点位 |
-| CRUD | /points | 列表支持按 `markers`（全部包含）、`semanticKey`、`equipType`、`spaceId`（含子树）、`gatewayId`、`writable` 过滤 |
+| CRUD | /points | 列表支持按 `keyword`（编码或名称）、`markers`（全部包含）、`semanticKey`、`equipType`、`spaceId`（含子树）、`gatewayId`、`writable` 过滤；大数据量使用服务端分页 |
 | POST | /points:batch-import | 上传 Excel；**两阶段**：先返回校验报告，用户确认后再提交 `/points:batch-import-commit` |
 | GET | /points:export | 导出 Excel |
 | POST | /points/tag-suggestions | 对一批点位推荐语义标签 |

@@ -123,7 +123,7 @@ const groups: NavGroup[] = [
   {
     title: '资产配置',
     items: [
-      { to: '/assets', label: '空间与设备', permission: 'ast:space:read', exact: true },
+      { to: '/assets', label: '资产与点位', permission: 'ast:space:read', exact: true },
       { to: '/assets/gateways', label: '采集配置', permission: 'ast:gateway:read' },
     ],
   },

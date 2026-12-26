@@ -54,6 +54,11 @@ export interface Equipment {
   serialNo?: string | null
   ratedPowerKw?: number | null
   installDate?: string | null
+  planX?: number | null
+  planY?: number | null
+  markers?: string[]
+  tagValues?: Record<string, unknown> | null
+  brickClass?: string | null
   version?: number
 }
 
@@ -70,7 +75,7 @@ export interface EquipmentUpsert {
   ratedPowerKw?: number | null
   installDate?: string | null
   markers?: string[]
-  tagValues?: Record<string, unknown>
+  tagValues?: Record<string, unknown> | null
   version?: number | null
 }
 
@@ -78,6 +83,8 @@ export interface Point {
   id: string
   code: string
   name: string
+  semanticKey?: string | null
+  brickClass?: string | null
   equipId?: string | null
   spaceId?: string | null
   sourceType: string

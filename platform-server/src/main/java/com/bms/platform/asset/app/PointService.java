@@ -91,9 +91,9 @@ public class PointService {
         this.idGenerator = idGenerator;
     }
 
-    /** GET /points：支持 markers、semanticKey、equipType、spaceId（含子树）、gatewayId、writable 过滤。 */
+    /** GET /points：支持语义、空间、网关、可写状态过滤，以及编码/名称全量检索。 */
     public PageResult<PointView> list(long projectId, PageParams params, String markersCsv, String semanticKey,
-            String equipType, Long spaceId, Long gatewayId, Boolean writable) {
+            String equipType, Long spaceId, Long gatewayId, Boolean writable, String keyword) {
         LambdaQueryWrapper<PointEntity> wrapper = Wrappers.lambdaQuery(PointEntity.class)
                 .eq(PointEntity::getProjectId, projectId);
         if (gatewayId != null) {
@@ -124,6 +124,11 @@ public class PointService {
         }
         if (writable != null) {
             wrapper.eq(PointEntity::getWritable, writable);
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            String pattern = keyword.trim();
+            wrapper.and(query -> query.like(PointEntity::getCode, pattern)
+                    .or().like(PointEntity::getName, pattern));
         }
         applyMarkersFilter(wrapper, markersCsv);
         wrapper.orderByAsc(PointEntity::getCode);

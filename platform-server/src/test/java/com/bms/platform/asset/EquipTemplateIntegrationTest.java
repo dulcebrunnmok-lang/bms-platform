@@ -107,7 +107,7 @@ class EquipTemplateIntegrationTest {
         assertThat(equipment.markers()).contains("ahu");
 
         List<PointView> points = pointService.list(PROJECT_ID, PageParams.of(1, 20, null),
-                null, null, "ahu", null, null, null).items();
+                null, null, "ahu", null, null, null, null).items();
         assertThat(points).hasSize(3);
         assertThat(points).extracting(PointView::semanticKey)
                 .containsExactlyInAnyOrder("supply-air-temp-sensor", "supply-air-run-sensor", "supply-air-temp-sp");

@@ -239,7 +239,7 @@ class GatewayTopologyIntegrationTest {
         createFieldPoint("B-1", deviceB.id(), 1);
 
         PageResult<PointView> result = pointService.list(PROJECT_ID, PageParams.of(1, 20, null), null, null,
-                null, null, gatewayA.id(), null);
+                null, null, gatewayA.id(), null, null);
         assertThat(result.items()).extracting(PointView::code).containsExactly("A-1");
     }
 

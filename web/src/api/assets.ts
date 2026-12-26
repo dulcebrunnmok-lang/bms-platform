@@ -25,6 +25,10 @@ export type FieldDevice = AssetsComponents['schemas']['FieldDevice']
 
 export type EquipTemplate = AssetsComponents['schemas']['EquipTemplate']
 
+export type TagDef = AssetsComponents['schemas']['TagDef']
+
+export type UnitDef = AssetsComponents['schemas']['UnitDef']
+
 export interface Page<T> {
   items: T[]
   total: number
@@ -33,6 +37,7 @@ export interface Page<T> {
 }
 
 export interface PointQuery {
+  keyword?: string
   spaceId?: string
   equipType?: string
   markers?: string
@@ -50,6 +55,7 @@ export const assetApi = {
   },
 
   listEquipments(params: {
+    keyword?: string
     spaceId?: string
     equipType?: string
     page?: number
@@ -57,6 +63,7 @@ export const assetApi = {
   }): Promise<Page<Equipment>> {
     return apiRequest<Page<Equipment>>('/api/v1/equipments', {
       query: {
+        keyword: params.keyword,
         spaceId: params.spaceId,
         equipType: params.equipType,
         page: params.page ?? 1,
@@ -68,6 +75,7 @@ export const assetApi = {
   listPoints(params: PointQuery): Promise<Page<Point>> {
     return apiRequest<Page<Point>>('/api/v1/points', {
       query: {
+        keyword: params.keyword,
         spaceId: params.spaceId,
         equipType: params.equipType,
         markers: params.markers,
@@ -80,8 +88,20 @@ export const assetApi = {
     })
   },
 
+  getEquipment(id: string): Promise<Equipment> {
+    return apiRequest<Equipment>(`/api/v1/equipments/${id}`)
+  },
+
   getPoint(id: string): Promise<Point> {
     return apiRequest<Point>(`/api/v1/points/${id}`)
+  },
+
+  listTagDefs(appliesTo = 'POINT'): Promise<TagDef[]> {
+    return apiRequest<TagDef[]>('/api/v1/tag-defs', { query: { appliesTo } })
+  },
+
+  listUnits(): Promise<UnitDef[]> {
+    return apiRequest<UnitDef[]>('/api/v1/units')
   },
 
   /** 设备模板字典（用于模板画面的语义键提示）。 */

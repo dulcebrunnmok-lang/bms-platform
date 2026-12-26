@@ -48,9 +48,9 @@ public class EquipmentService {
         this.idGenerator = idGenerator;
     }
 
-    /** GET /equipments：spaceId 含子树；markers 必须同时具备。 */
+    /** GET /equipments：spaceId 含子树；markers 必须同时具备；keyword 匹配编码或名称。 */
     public PageResult<EquipmentView> list(long projectId, PageParams params, Long spaceId, String equipType,
-            String markersCsv) {
+            String markersCsv, String keyword) {
         LambdaQueryWrapper<EquipmentEntity> wrapper = Wrappers.lambdaQuery(EquipmentEntity.class)
                 .eq(EquipmentEntity::getProjectId, projectId);
         if (spaceId != null) {
@@ -64,6 +64,11 @@ public class EquipmentService {
         }
         if (equipType != null && !equipType.isBlank()) {
             wrapper.eq(EquipmentEntity::getEquipType, equipType);
+        }
+        if (keyword != null && !keyword.isBlank()) {
+            String pattern = keyword.trim();
+            wrapper.and(query -> query.like(EquipmentEntity::getCode, pattern)
+                    .or().like(EquipmentEntity::getName, pattern));
         }
         applyMarkersFilter(wrapper, markersCsv);
         wrapper.orderByAsc(EquipmentEntity::getCode);

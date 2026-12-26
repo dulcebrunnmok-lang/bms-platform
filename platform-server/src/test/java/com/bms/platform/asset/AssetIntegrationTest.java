@@ -269,9 +269,18 @@ class AssetIntegrationTest {
     void listEquipments_whenDataScopeLimitsToSubtree_shouldOnlyReturnVisibleEquipments() {
         signIn(LIMITED_USER_ID);
 
-        PageResult<EquipmentView> page = equipmentService.list(PROJECT_ID, PageParams.of(1, 20, null), null, null, null);
+        PageResult<EquipmentView> page = equipmentService.list(PROJECT_ID, PageParams.of(1, 20, null), null, null, null, null);
 
         assertThat(page.items()).extracting(EquipmentView::id).containsExactly(5001L);
+    }
+
+    @Test
+    void listEquipments_whenKeywordProvided_shouldFilterBeforePagination() {
+        PageResult<EquipmentView> result = equipmentService.list(PROJECT_ID, PageParams.of(1, 20, null),
+                null, null, null, "AHU-10");
+
+        assertThat(result.total()).isEqualTo(1);
+        assertThat(result.items()).extracting(EquipmentView::id).containsExactly(5001L);
     }
 
     @Test

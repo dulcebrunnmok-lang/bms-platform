@@ -259,7 +259,7 @@ class PointIntegrationTest {
 
         signIn(LIMITED_USER_ID);
         PageResult<PointView> page = pointService.list(PROJECT_ID, PageParams.of(1, 20, null),
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
 
         assertThat(page.items()).extracting(PointView::code).containsExactly("P-VISIBLE");
     }
@@ -273,12 +273,24 @@ class PointIntegrationTest {
         assertThat(fanPoint.brickClass()).isEqualTo("Fan_Status");
 
         PageResult<PointView> bySemanticKey = pointService.list(PROJECT_ID, PageParams.of(1, 20, null),
-                null, direct.semanticKey(), null, null, null, null);
+                null, direct.semanticKey(), null, null, null, null, null);
         assertThat(bySemanticKey.items()).extracting(PointView::id).containsExactly(direct.id());
 
         PageResult<PointView> byEquipType = pointService.list(PROJECT_ID, PageParams.of(1, 20, null),
-                null, null, "fan", null, null, null);
+                null, null, "fan", null, null, null, null);
         assertThat(byEquipType.items()).extracting(PointView::id).containsExactly(fanPoint.id());
+    }
+
+    @Test
+    void listPoints_whenKeywordProvided_shouldSearchAllPagesByCodeOrName() {
+        pointService.create(PROJECT_ID, fieldCommand("P-SEARCH-TEMP", 10L, null, List.of("temp", "sensor")));
+        pointService.create(PROJECT_ID, fieldCommand("P-OTHER", 10L, null, List.of("temp", "sensor")));
+
+        PageResult<PointView> result = pointService.list(PROJECT_ID, PageParams.of(1, 20, null),
+                null, null, null, null, null, null, "SEARCH");
+
+        assertThat(result.total()).isEqualTo(1);
+        assertThat(result.items()).extracting(PointView::code).containsExactly("P-SEARCH-TEMP");
     }
 
     @Test

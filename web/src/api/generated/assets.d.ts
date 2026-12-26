@@ -1215,6 +1215,8 @@ export interface operations {
                 page?: components["parameters"]["PageQuery"];
                 /** @description 每页条数，默认 20，最大 200。 */
                 size?: components["parameters"]["SizeQuery"];
+                /** @description 按设备编码或名称模糊检索，在数据权限与空间过滤结果内生效。 */
+                keyword?: string;
                 /** @description 含子树。 */
                 spaceId?: components["schemas"]["Id"];
                 equipType?: string;
@@ -1410,6 +1412,8 @@ export interface operations {
                 page?: components["parameters"]["PageQuery"];
                 /** @description 每页条数，默认 20，最大 200。 */
                 size?: components["parameters"]["SizeQuery"];
+                /** @description 按点位编码或名称模糊检索，在数据权限及其他过滤条件内生效。 */
+                keyword?: string;
                 /** @description 必须全部包含的标记标签，逗号分隔。 */
                 markers?: string;
                 semanticKey?: string;

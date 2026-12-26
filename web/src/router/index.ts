@@ -130,7 +130,7 @@ const router = createRouter({
           path: 'assets',
           name: 'assets',
           component: () => import('@/modules/asset/views/AssetsView.vue'),
-          meta: { title: '空间与设备', permission: 'ast:space:read' },
+          meta: { title: '资产与点位', permission: 'ast:space:read' },
         },
         {
           path: 'assets/gateways',

@@ -51,10 +51,11 @@ public class EquipmentController {
             @RequestParam(required = false) String sort,
             @RequestParam(required = false) String spaceId,
             @RequestParam(required = false) String equipType,
-            @RequestParam(required = false) String markers) {
+            @RequestParam(required = false) String markers,
+            @RequestParam(required = false) String keyword) {
         long projectId = accessGuard.requireProject();
         PageResult<EquipmentView> result = equipmentService.list(projectId, PageParams.of(page, size, sort),
-                AssetIds.parseNullable(spaceId, "spaceId"), equipType, markers);
+                AssetIds.parseNullable(spaceId, "spaceId"), equipType, markers, keyword);
         List<EquipmentResponse> items = result.items().stream().map(mapper::toResponse).toList();
         return new PageResult<>(items, result.total(), result.page(), result.size());
     }
