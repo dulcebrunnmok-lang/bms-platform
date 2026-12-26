@@ -7,6 +7,7 @@ import com.bms.platform.alarm.infra.entity.AlarmEventEntity;
 import com.bms.platform.alarm.infra.entity.AlarmNotifyPolicyEntity;
 import com.bms.platform.alarm.infra.mapper.AlarmEventMapper;
 import com.bms.platform.alarm.infra.mapper.AlarmNotifyPolicyMapper;
+import com.bms.platform.shared.tenant.TenantContext;
 import com.bms.platform.shared.tenant.TenantIgnore;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -72,21 +73,30 @@ public class AlarmNotificationService {
                         .isNull(AlarmEventEntity::getSuppressedBy)));
         OffsetDateTime now = OffsetDateTime.now();
         for (AlarmEventEntity event : pending) {
-            AlarmNotifyPolicyEntity policy = policy(event.getNotifyPolicyId());
-            if (policy == null || !Boolean.TRUE.equals(policy.getEnabled())
-                    || policy.getEscalateAfterMinutes() == null || policy.getEscalateAfterMinutes() <= 0) {
-                continue;
+            // 定时任务没有请求上下文：按告警所属项目建立上下文后再写入通知状态。
+            try (TenantContext.Scope ignored = TenantContext.useProject(event.getProjectId())) {
+                escalateOne(event, now);
+            } catch (RuntimeException ex) {
+                log.warn("告警升级失败 alarmId={}", event.getId(), ex);
             }
-            if (event.getTriggeredAt() == null || event.getTriggeredAt()
-                    .plus(Duration.ofMinutes(policy.getEscalateAfterMinutes())).isAfter(now)) {
-                continue;
-            }
-            dispatch(toView(event), policy, true);
-            event.setEscalatedAt(now);
-            event.setLastNotifiedAt(now);
-            eventMapper.updateById(event);
-            log.info("告警升级通知 alarmId={} policyId={}", event.getId(), policy.getId());
         }
+    }
+
+    private void escalateOne(AlarmEventEntity event, OffsetDateTime now) {
+        AlarmNotifyPolicyEntity policy = policy(event.getNotifyPolicyId());
+        if (policy == null || !Boolean.TRUE.equals(policy.getEnabled())
+                || policy.getEscalateAfterMinutes() == null || policy.getEscalateAfterMinutes() <= 0) {
+            return;
+        }
+        if (event.getTriggeredAt() == null || event.getTriggeredAt()
+                .plus(Duration.ofMinutes(policy.getEscalateAfterMinutes())).isAfter(now)) {
+            return;
+        }
+        dispatch(toView(event), policy, true);
+        event.setEscalatedAt(now);
+        event.setLastNotifiedAt(now);
+        eventMapper.updateById(event);
+        log.info("告警升级通知 alarmId={} policyId={}", event.getId(), policy.getId());
     }
 
     private void dispatch(AlarmEventView event, AlarmNotifyPolicyEntity policy, boolean escalated) {

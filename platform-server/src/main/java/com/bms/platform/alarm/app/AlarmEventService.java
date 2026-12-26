@@ -90,7 +90,8 @@ public class AlarmEventService {
         entity.setRuleName(command.ruleName());
         entity.setPointName(command.pointName());
         if (command.ruleId() > 0) {
-            var rule = ruleMapper.selectById(command.ruleId());
+            // 引擎在后台线程触发，没有请求头项目上下文，必须显式豁免多租户条件。
+            var rule = TenantIgnore.call(() -> ruleMapper.selectById(command.ruleId()));
             if (rule != null) {
                 entity.setNotifyPolicyId(rule.getNotifyPolicyId());
             }
@@ -106,7 +107,7 @@ public class AlarmEventService {
 
     /** 合并：同一规则同一点位在活动期间再次触发，只累加次数并刷新触发值。 */
     public void merge(long eventId, Double triggerValue) {
-        AlarmEventEntity entity = eventMapper.selectById(eventId);
+        AlarmEventEntity entity = TenantIgnore.call(() -> eventMapper.selectById(eventId));
         if (entity == null || !entity.getStatus().active()) {
             return;
         }
@@ -116,7 +117,7 @@ public class AlarmEventService {
     }
 
     public void clear(long eventId) {
-        AlarmEventEntity entity = eventMapper.selectById(eventId);
+        AlarmEventEntity entity = TenantIgnore.call(() -> eventMapper.selectById(eventId));
         if (entity == null || !entity.getStatus().active()) {
             return;
         }

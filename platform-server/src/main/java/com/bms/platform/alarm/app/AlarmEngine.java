@@ -11,6 +11,7 @@ import com.bms.platform.asset.api.GatewayRef;
 import com.bms.platform.asset.api.GatewayRefLookup;
 import com.bms.platform.realtime.api.CurrentValue;
 import com.bms.platform.realtime.api.CurrentValueLookup;
+import com.bms.platform.shared.tenant.TenantContext;
 import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -120,21 +121,24 @@ public class AlarmEngine {
         }
         long now = System.currentTimeMillis();
         for (Long projectId : ruleCache.projects()) {
-            for (AlarmRuleCache.CompiledRule rule : ruleCache.rules(projectId)) {
-                if (rule.rule().getRuleType() != AlarmRuleType.COMM) {
-                    continue;
-                }
-                Set<Long> pointIds = new HashSet<>(rule.points().keySet());
-                Map<Long, CurrentValue> values = currentValueLookup.read(pointIds);
-                for (AlarmPointRef point : rule.points().values()) {
-                    CurrentValue value = values.get(point.id());
-                    long timeoutMillis = rule.params().commTimeoutOrDefault() * 1000L;
-                    boolean stale = value == null || now - value.tsMillis() > timeoutMillis;
-                    int quality = value == null ? 0x0002 : value.quality();
-                    ConditionResult result = stale || RuleCondition.commFailed(quality)
-                            ? ConditionResult.ALARM : ConditionResult.CLEAR;
-                    EngineState state = state(rule.rule().getId(), point.id());
-                    apply(rule, point, state, result, value == null ? null : value.value(), now);
+            // 定时任务没有请求上下文，按项目建立上下文后再查库。
+            try (TenantContext.Scope ignored = TenantContext.useProject(projectId)) {
+                for (AlarmRuleCache.CompiledRule rule : ruleCache.rules(projectId)) {
+                    if (rule.rule().getRuleType() != AlarmRuleType.COMM) {
+                        continue;
+                    }
+                    Set<Long> pointIds = new HashSet<>(rule.points().keySet());
+                    Map<Long, CurrentValue> values = currentValueLookup.read(pointIds);
+                    for (AlarmPointRef point : rule.points().values()) {
+                        CurrentValue value = values.get(point.id());
+                        long timeoutMillis = rule.params().commTimeoutOrDefault() * 1000L;
+                        boolean stale = value == null || now - value.tsMillis() > timeoutMillis;
+                        int quality = value == null ? 0x0002 : value.quality();
+                        ConditionResult result = stale || RuleCondition.commFailed(quality)
+                                ? ConditionResult.ALARM : ConditionResult.CLEAR;
+                        EngineState state = state(rule.rule().getId(), point.id());
+                        apply(rule, point, state, result, value == null ? null : value.value(), now);
+                    }
                 }
             }
         }
@@ -147,27 +151,30 @@ public class AlarmEngine {
             return;
         }
         for (Long projectId : ruleCache.projects()) {
-            for (GatewayRef gateway : gatewayRefLookup.listEnabled(projectId)) {
-                Optional<Boolean> online = gatewayStatusSource.online(gateway.id());
-                if (online.isEmpty()) {
-                    continue;
-                }
-                Optional<AlarmEventEntity> active =
-                        eventService.findActiveGatewayAlarm(projectId, gateway.id());
-                if (!online.get()) {
-                    if (active.isEmpty()) {
-                        var view = eventService.raise(new RaiseAlarmCommand(projectId,
-                                AlarmEventService.GATEWAY_OFFLINE_RULE_ID, 0L, null, null, gateway.id(),
-                                GATEWAY_OFFLINE_LEVEL, "网关离线", gateway.name(), null, "RULE", null,
-                                "网关离线：" + gateway.code() + " " + gateway.name()));
-                        active = eventService.findActiveGatewayAlarm(projectId, gateway.id());
-                        log.info("网关离线告警 projectId={} gatewayId={} alarmId={}", projectId,
-                                gateway.id(), view.id());
+            try (TenantContext.Scope ignored = TenantContext.useProject(projectId)) {
+                for (GatewayRef gateway : gatewayRefLookup.listEnabled(projectId)) {
+                    Optional<Boolean> online = gatewayStatusSource.online(gateway.id());
+                    if (online.isEmpty()) {
+                        continue;
                     }
-                    active.ifPresent(event -> eventService.suppressUnderGateway(projectId,
-                            gateway.id(), event.getId()));
-                } else {
-                    active.ifPresent(event -> eventService.clear(event.getId()));
+                    Optional<AlarmEventEntity> active =
+                            eventService.findActiveGatewayAlarm(projectId, gateway.id());
+                    if (!online.get()) {
+                        if (active.isEmpty()) {
+                            var view = eventService.raise(new RaiseAlarmCommand(projectId,
+                                    AlarmEventService.GATEWAY_OFFLINE_RULE_ID, 0L, null, null,
+                                    gateway.id(), GATEWAY_OFFLINE_LEVEL, "网关离线", gateway.name(), null,
+                                    "RULE", null,
+                                    "网关离线：" + gateway.code() + " " + gateway.name()));
+                            active = eventService.findActiveGatewayAlarm(projectId, gateway.id());
+                            log.info("网关离线告警 projectId={} gatewayId={} alarmId={}", projectId,
+                                    gateway.id(), view.id());
+                        }
+                        active.ifPresent(event -> eventService.suppressUnderGateway(projectId,
+                                gateway.id(), event.getId()));
+                    } else {
+                        active.ifPresent(event -> eventService.clear(event.getId()));
+                    }
                 }
             }
         }

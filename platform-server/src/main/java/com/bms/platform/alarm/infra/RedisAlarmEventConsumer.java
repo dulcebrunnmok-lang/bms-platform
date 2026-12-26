@@ -3,6 +3,7 @@ package com.bms.platform.alarm.infra;
 import com.bms.platform.alarm.app.AlarmEngine;
 import com.bms.platform.alarm.app.AlarmRuleCache;
 import com.bms.platform.alarm.app.PointChangeEvent;
+import com.bms.platform.shared.tenant.TenantContext;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
@@ -110,7 +111,10 @@ public class RedisAlarmEventConsumer implements AutoCloseable {
         try {
             PointChangeEvent change = new PointChangeEvent(Long.parseLong(rawPointId),
                     parseValue(body.get("v")), parseLong(body.get("ts")), (int) parseLong(body.get("q")));
-            engine.onChange(projectId, change);
+            // 消费线程没有 HTTP 请求头，必须显式建立项目上下文，否则所有 mapper 查询都会失败。
+            try (TenantContext.Scope ignored = TenantContext.useProject(projectId)) {
+                engine.onChange(projectId, change);
+            }
         } catch (RuntimeException ex) {
             log.warn("处理告警事件失败 projectId={} record={}", projectId, body, ex);
         }
