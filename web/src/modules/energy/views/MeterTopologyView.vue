@@ -240,7 +240,7 @@
         <el-form-item v-else label="计算公式" required>
           <el-input
             v-model.trim="draft.formula"
-            placeholder="引用其它表编号，如 M-EM1-A + M-EM1-B"
+            placeholder="引用其它表编号，如 ${M-EM1-A}+${M-EM1-B}"
           />
         </el-form-item>
         <el-form-item label="上级表">
