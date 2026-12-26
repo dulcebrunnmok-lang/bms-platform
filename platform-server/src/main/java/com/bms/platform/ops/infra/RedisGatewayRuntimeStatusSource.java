@@ -44,7 +44,7 @@ public class RedisGatewayRuntimeStatusSource implements GatewayRuntimeStatusSour
         String swVersion = textOrNull(hash, "swVer", "swVersion");
         Long applied = number(hash, "appliedCfgVer", "appliedConfigVersion");
         List<Map<String, Object>> channels = parseChannels(textOrNull(hash, "channels"));
-        OffsetDateTime heartbeatAt = heartbeat(textOrNull(hash, "rts", "lastSeenAt"));
+        OffsetDateTime heartbeatAt = heartbeat(textOrNull(hash, "rts", "lastSeenAt", "lastSeen"));
         return new GatewayRuntimeStatus(online, clockOffset, backlog, swVersion, applied, channels,
                 heartbeatAt);
     }
