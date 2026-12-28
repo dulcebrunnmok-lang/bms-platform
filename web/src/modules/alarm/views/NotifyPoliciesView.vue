@@ -4,7 +4,7 @@
       <div>
         <h2 class="page-title">通知策略</h2>
         <p class="page-subtitle">
-          定义告警通知渠道与升级规则，告警规则引用策略后按渠道推送，超时未确认可自动升级
+          告警规则引用策略后按渠道推送；超时未确认会自动升级，停用策略后规则只入库不推送
         </p>
       </div>
       <div class="toolbar">
@@ -26,6 +26,11 @@
         <div class="stat-label">启用渠道</div>
         <div class="stat-value">{{ channelKindsInUse }}<span class="stat-unit">种</span></div>
       </li>
+      <li class="stat-card">
+        <div class="stat-label">待补充接收人</div>
+        <div class="stat-value">{{ missingTargetCount }}<span class="stat-unit">条</span></div>
+        <p class="stat-note">短信、企业微信、钉钉推送需要明确的接收对象</p>
+      </li>
     </ul>
 
     <el-alert
@@ -36,6 +41,40 @@
       show-icon
     />
 
+    <el-alert
+      v-if="!loading && policies.length === 0"
+      title="还没有通知策略：当前告警只会在平台内产生记录，不会主动推送。建议至少创建一条站内消息策略。"
+      type="info"
+      :closable="false"
+      show-icon
+    />
+
+    <section class="panel">
+      <div class="panel-body filter-bar">
+        <el-input
+          v-model="keyword"
+          placeholder="按策略名称筛选"
+          clearable
+          style="width: 220px"
+        />
+        <el-select v-model="channelFilter" placeholder="全部渠道" clearable style="width: 140px">
+          <el-option
+            v-for="item in CHANNEL_KINDS"
+            :key="item.kind"
+            :label="item.label"
+            :value="item.kind"
+          />
+        </el-select>
+        <el-select v-model="enabledFilter" placeholder="全部状态" clearable style="width: 120px">
+          <el-option label="启用" value="true" />
+          <el-option label="停用" value="false" />
+        </el-select>
+        <el-button v-if="hasFilter" link type="primary" @click="resetFilters">清空筛选</el-button>
+        <span class="spacer" />
+        <span class="hint">共 {{ filteredPolicies.length }} 条策略</span>
+      </div>
+    </section>
+
     <section class="panel">
       <header class="panel-head">
         <h3 class="panel-title">策略列表</h3>
@@ -43,27 +82,29 @@
       </header>
       <el-table
         v-loading="loading"
-        :data="policies"
+        :data="filteredPolicies"
         size="small"
         border
-        empty-text="暂无通知策略，告警只会在平台内产生记录"
+        empty-text="没有符合条件的通知策略"
       >
-        <el-table-column prop="name" label="策略名称" min-width="180" />
+        <el-table-column prop="name" label="策略名称" min-width="170" show-overflow-tooltip />
         <el-table-column label="通知渠道" min-width="320">
           <template #default="{ row }">
-            <span v-if="(row.channels ?? []).length === 0" class="hint">未配置渠道</span>
+            <span v-if="(row.channels ?? []).length === 0" class="empty-inline">未配置渠道</span>
             <span v-else class="channel-list">
-              <el-tag
+              <el-tooltip
                 v-for="channel in row.channels"
                 :key="channel.kind"
-                size="small"
-                effect="plain"
+                :content="channelTooltip(channel)"
+                placement="top"
               >
-                {{ channelLabel(channel.kind) }}
-                <template v-if="(channel.targets ?? []).length > 0">
-                  · {{ channel.targets?.join('、') }}
-                </template>
-              </el-tag>
+                <el-tag size="small" effect="plain">
+                  {{ channelLabel(channel.kind) }}
+                  <template v-if="(channel.targets ?? []).length > 0">
+                    · {{ (channel.targets ?? []).join('、') }}
+                  </template>
+                </el-tag>
+              </el-tooltip>
             </span>
           </template>
         </el-table-column>
@@ -76,17 +117,26 @@
             }}
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="100" align="center">
           <template #default="{ row }">
-            <el-tag size="small" :type="row.enabled === false ? 'info' : 'success'">
+            <el-switch
+              v-if="canWrite"
+              :model-value="row.enabled !== false"
+              size="small"
+              :loading="togglingId === row.id"
+              @change="togglePolicy(row, $event)"
+            />
+            <el-tag v-else size="small" :type="row.enabled === false ? 'info' : 'success'">
               {{ row.enabled === false ? '停用' : '启用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column v-if="canWrite" label="操作" width="230" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="canWrite" link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button v-if="canWrite" link type="danger" @click="removePolicy(row)">删除</el-button>
+            <el-button link type="primary" @click="openPreview(row)">推送预览</el-button>
+            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button link type="primary" @click="duplicatePolicy(row)">复制</el-button>
+            <el-button link type="danger" @click="removePolicy(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -95,6 +145,7 @@
     <section class="panel">
       <header class="panel-head">
         <h3 class="panel-title">渠道说明</h3>
+        <span class="panel-hint">渠道由服务端适配器发送，接收人按渠道要求填写</span>
       </header>
       <div class="panel-body channel-guide">
         <div v-for="item in CHANNEL_KINDS" :key="item.kind" class="guide-item">
@@ -107,7 +158,7 @@
     <el-dialog
       v-model="formVisible"
       :title="form.id == null ? '新建通知策略' : '编辑通知策略'"
-      width="560px"
+      width="580px"
     >
       <el-form :model="form" label-width="96px">
         <el-form-item label="策略名称" required>
@@ -121,11 +172,14 @@
                 {{ item.label }}
               </el-checkbox>
               <el-input
-                v-if="form.channels[item.kind].enabled"
+                v-if="form.channels[item.kind].enabled && item.needsTargets"
                 v-model.trim="form.channels[item.kind].targets"
-                placeholder="接收人 / 群组 / 手机号，多个用逗号分隔"
+                :placeholder="item.placeholder"
                 size="small"
               />
+              <span v-else-if="form.channels[item.kind].enabled" class="hint">
+                无需配置接收人
+              </span>
             </div>
           </div>
         </el-form-item>
@@ -134,11 +188,12 @@
           <el-input-number
             v-model="form.escalateAfterMinutes"
             :min="1"
+            :max="1440"
             :controls="false"
             placeholder="留空表示不升级"
             style="width: 100%"
           />
-          <p class="form-hint">超过该时长仍未确认时通知上级；留空表示不升级。</p>
+          <p class="form-hint">超时仍未确认时通知上级，最长 1440 分钟；留空表示不升级。</p>
         </el-form-item>
 
         <el-form-item label="启用">
@@ -159,6 +214,44 @@
         <el-button type="primary" :loading="saving" @click="savePolicy">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="previewVisible" title="推送预览" width="520px">
+      <template v-if="previewPolicy != null">
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item label="策略名称">{{ previewPolicy.name }}</el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <el-tag size="small" :type="previewPolicy.enabled === false ? 'info' : 'success'">
+              {{ previewPolicy.enabled === false ? '停用' : '启用' }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="升级规则">
+            {{
+              previewPolicy.escalateAfterMinutes == null
+                ? '不升级'
+                : `${previewPolicy.escalateAfterMinutes} 分钟未确认升级`
+            }}
+          </el-descriptions-item>
+        </el-descriptions>
+        <h4 class="preview-title">推送渠道</h4>
+        <ul class="preview-list">
+          <li v-for="channel in previewPolicy.channels ?? []" :key="channel.kind">
+            <strong>{{ channelLabel(channel.kind) }}</strong>
+            <span class="hint">
+              {{
+                (channel.targets ?? []).length > 0
+                  ? `接收人：${(channel.targets ?? []).join('、')}`
+                  : channelRequiresTargets(channel.kind)
+                    ? '接收人未配置，实际发送会被跳过'
+                    : '平台内消息中心'
+              }}
+            </span>
+          </li>
+        </ul>
+        <p class="hint preview-note">
+          预览仅展示策略配置，实际推送在告警触发后由服务端按渠道适配器发送。
+        </p>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
@@ -176,13 +269,39 @@ interface ChannelKindMeta {
   kind: ChannelKind
   label: string
   tip: string
+  needsTargets: boolean
+  placeholder: string
 }
 
 const CHANNEL_KINDS: ChannelKindMeta[] = [
-  { kind: 'IN_APP', label: '站内消息', tip: '平台右上角消息中心，默认渠道，无需额外配置。' },
-  { kind: 'SMS', label: '短信', tip: '发送到 targets 中的手机号，按短信网关计费。' },
-  { kind: 'WECOM', label: '企业微信', tip: '推送到企业微信机器人或成员账号。' },
-  { kind: 'DINGTALK', label: '钉钉', tip: '推送到钉钉群机器人或工作通知。' },
+  {
+    kind: 'IN_APP',
+    label: '站内消息',
+    tip: '平台右上角消息中心，默认渠道，无需额外配置。',
+    needsTargets: false,
+    placeholder: '',
+  },
+  {
+    kind: 'SMS',
+    label: '短信',
+    tip: '发送到接收人手机号，按短信网关计费，建议只发给值班人员。',
+    needsTargets: true,
+    placeholder: '手机号，多个用逗号分隔',
+  },
+  {
+    kind: 'WECOM',
+    label: '企业微信',
+    tip: '推送到企业微信机器人或成员账号，需填写成员账号或群机器人标识。',
+    needsTargets: true,
+    placeholder: '成员账号 / 群机器人标识，多个用逗号分隔',
+  },
+  {
+    kind: 'DINGTALK',
+    label: '钉钉',
+    tip: '推送到钉钉群机器人或工作通知，需填写手机号或机器人标识。',
+    needsTargets: true,
+    placeholder: '手机号 / 群机器人标识，多个用逗号分隔',
+  },
 ]
 
 const auth = useAuthStore()
@@ -192,9 +311,16 @@ const canWrite = computed(() => auth.hasPermission('alm:notify:write'))
 const policies = ref<NotifyPolicy[]>([])
 const loading = ref(false)
 const saving = ref(false)
+const togglingId = ref<string | null>(null)
 const errorMessage = ref<string | null>(null)
 const formError = ref<string | null>(null)
 const formVisible = ref(false)
+const previewVisible = ref(false)
+const previewPolicy = ref<NotifyPolicy | null>(null)
+
+const keyword = ref('')
+const channelFilter = ref<ChannelKind | ''>('')
+const enabledFilter = ref<'' | 'true' | 'false'>('')
 
 interface ChannelDraft {
   enabled: boolean
@@ -224,6 +350,38 @@ const channelKindsInUse = computed(() => {
   }
   return kinds.size
 })
+
+const missingTargetCount = computed(
+  () =>
+    policies.value.filter((policy) =>
+      (policy.channels ?? []).some(
+        (channel) => channelRequiresTargets(channel.kind) && (channel.targets ?? []).length === 0,
+      ),
+    ).length,
+)
+
+const hasFilter = computed(
+  () => keyword.value.trim() !== '' || channelFilter.value !== '' || enabledFilter.value !== '',
+)
+
+const filteredPolicies = computed(() =>
+  policies.value.filter((policy) => {
+    const trimmed = keyword.value.trim().toLowerCase()
+    if (trimmed !== '' && !policy.name.toLowerCase().includes(trimmed)) {
+      return false
+    }
+    if (
+      channelFilter.value !== '' &&
+      !(policy.channels ?? []).some((channel) => channel.kind === channelFilter.value)
+    ) {
+      return false
+    }
+    if (enabledFilter.value !== '' && (policy.enabled !== false) !== (enabledFilter.value === 'true')) {
+      return false
+    }
+    return true
+  }),
+)
 
 onMounted(() => {
   void reload()
@@ -293,24 +451,94 @@ function openEdit(policy: NotifyPolicy): void {
   formVisible.value = true
 }
 
+function duplicatePolicy(policy: NotifyPolicy): void {
+  resetForm()
+  form.name = `${policy.name}（副本）`.slice(0, 128)
+  form.escalateAfterMinutes = policy.escalateAfterMinutes ?? undefined
+  form.enabled = false
+  for (const channel of policy.channels ?? []) {
+    form.channels[channel.kind].enabled = true
+    form.channels[channel.kind].targets = (channel.targets ?? []).join(',')
+  }
+  formVisible.value = true
+  ElMessage.info('已复制策略配置，副本默认停用，确认接收人后再启用')
+}
+
+function toPayload(policy: NotifyPolicy): NotifyPolicyUpsert {
+  const payload: NotifyPolicyUpsert = {
+    name: policy.name,
+    channels: (policy.channels ?? []).map((channel) =>
+      (channel.targets ?? []).length > 0
+        ? { kind: channel.kind, targets: [...(channel.targets ?? [])] }
+        : { kind: channel.kind },
+    ),
+    enabled: policy.enabled !== false,
+  }
+  if (policy.escalateAfterMinutes != null) {
+    payload.escalateAfterMinutes = policy.escalateAfterMinutes
+  }
+  return payload
+}
+
+async function togglePolicy(policy: NotifyPolicy, value: string | number | boolean): Promise<void> {
+  if (!canWrite.value) {
+    return
+  }
+  const enabled = Boolean(value)
+  togglingId.value = policy.id
+  try {
+    const updated = await alarmApi.updateNotifyPolicy(
+      policy.id,
+      toPayload({ ...policy, enabled }),
+    )
+    policy.enabled = updated.enabled ?? enabled
+    ElMessage.success(`策略「${policy.name}」已${enabled ? '启用' : '停用'}`)
+  } catch (error) {
+    ElMessage.error(toMessage(error))
+    await reload()
+  } finally {
+    togglingId.value = null
+  }
+}
+
 async function savePolicy(): Promise<void> {
   formError.value = null
-  if (form.name === '') {
+  const name = form.name.trim()
+  if (name === '') {
     formError.value = '请填写策略名称'
     return
   }
-  const channels = CHANNEL_KINDS.filter((item) => form.channels[item.kind].enabled).map(
-    (item) => {
-      const targets = splitList(form.channels[item.kind].targets)
-      return targets.length > 0 ? { kind: item.kind, targets } : { kind: item.kind }
-    },
-  )
-  if (channels.length === 0) {
+  if (
+    policies.value.some(
+      (policy) => policy.id !== form.id && policy.name.trim().toLowerCase() === name.toLowerCase(),
+    )
+  ) {
+    formError.value = '策略名称已存在，请换一个便于识别的名称'
+    return
+  }
+  const enabledKinds = CHANNEL_KINDS.filter((item) => form.channels[item.kind].enabled)
+  if (enabledKinds.length === 0) {
     formError.value = '至少选择一个通知渠道'
     return
   }
+  const missing = enabledKinds.find(
+    (item) =>
+      item.needsTargets && splitList(form.channels[item.kind].targets).length === 0,
+  )
+  if (missing != null) {
+    formError.value = `${missing.label}需要填写接收人，否则推送会被跳过`
+    return
+  }
+  if (form.escalateAfterMinutes != null && form.escalateAfterMinutes < 1) {
+    formError.value = '升级时间至少 1 分钟'
+    return
+  }
+  const channels = enabledKinds.map((item) => {
+    const targets = splitList(form.channels[item.kind].targets)
+    return targets.length > 0 ? { kind: item.kind, targets } : { kind: item.kind }
+  })
   const payload: NotifyPolicyUpsert = {
-    name: form.name,
+    name,
     channels,
     enabled: form.enabled,
   }
@@ -335,6 +563,11 @@ async function savePolicy(): Promise<void> {
   }
 }
 
+function openPreview(policy: NotifyPolicy): void {
+  previewPolicy.value = policy
+  previewVisible.value = true
+}
+
 async function removePolicy(policy: NotifyPolicy): Promise<void> {
   try {
     await ElMessageBox.confirm(
@@ -356,6 +589,26 @@ async function removePolicy(policy: NotifyPolicy): Promise<void> {
 
 function channelLabel(kind: ChannelKind): string {
   return CHANNEL_KINDS.find((item) => item.kind === kind)?.label ?? kind
+}
+
+function channelRequiresTargets(kind: ChannelKind): boolean {
+  return CHANNEL_KINDS.find((item) => item.kind === kind)?.needsTargets ?? true
+}
+
+function channelTooltip(channel: NotifyPolicy['channels'][number]): string {
+  const label = channelLabel(channel.kind)
+  if ((channel.targets ?? []).length === 0) {
+    return channelRequiresTargets(channel.kind)
+      ? `${label}：未配置接收人，推送会被跳过`
+      : `${label}：平台内消息中心`
+  }
+  return `${label}：${(channel.targets ?? []).join('、')}`
+}
+
+function resetFilters(): void {
+  keyword.value = ''
+  channelFilter.value = ''
+  enabledFilter.value = ''
 }
 
 function splitList(value: string): string[] {
@@ -423,5 +676,35 @@ function toMessage(error: unknown): string {
   margin: 4px 0 0;
   font-size: 12px;
   color: var(--bms-text-secondary);
+  line-height: 1.6;
+}
+
+.preview-title {
+  margin: 20px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.preview-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preview-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--bms-border);
+  border-radius: var(--bms-radius-sm);
+  background: var(--bms-bg-muted);
+}
+
+.preview-note {
+  margin: 12px 0 0;
 }
 </style>
