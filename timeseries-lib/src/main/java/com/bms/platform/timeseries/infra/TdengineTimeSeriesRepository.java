@@ -11,7 +11,8 @@ import com.bms.platform.timeseries.api.RecomputeTask;
 import com.bms.platform.timeseries.api.Resolution;
 import com.bms.platform.timeseries.api.TimeSeriesRepository;
 import com.bms.platform.timeseries.api.TsValue;
-import java.sql.Timestamp;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,6 +32,15 @@ public class TdengineTimeSeriesRepository implements TimeSeriesRepository {
 
     /** 单条 INSERT 的最大行数（dev-conventions.md 3.2）。 */
     static final int MAX_ROWS_PER_INSERT = 1000;
+
+    /**
+     * 时间统一以 epoch 毫秒出入 TDengine：查询列已 CAST 成 BIGINT（见 TdengineSqlBuilder），
+     * 参数直接传 Long。TDengine JDBC 驱动的 Timestamp 转换依赖 JVM 默认时区，
+     * 用整数可避免非 UTC 环境下的 8 小时偏移（dev-conventions.md 3.1）。
+     */
+    static long readMillis(ResultSet rs, int column) throws SQLException {
+        return rs.getLong(column);
+    }
 
     private final JdbcTemplate jdbcTemplate;
     private final RecomputeQueue recomputeQueue;
@@ -64,10 +74,10 @@ public class TdengineTimeSeriesRepository implements TimeSeriesRepository {
             params.add(first.pointId());
             params.add(first.gatewayId());
             for (PointSample sample : chunk) {
-                params.add(new Timestamp(sample.tsMillis()));
+                params.add(sample.tsMillis());
                 params.add(columnValue(key.family(), sample.value()));
                 params.add(sample.quality());
-                params.add(new Timestamp(sample.rtsMillis()));
+                params.add(sample.rtsMillis());
             }
             jdbcTemplate.update(sql, params.toArray());
         }
@@ -116,22 +126,22 @@ public class TdengineTimeSeriesRepository implements TimeSeriesRepository {
     public List<TsValue> queryRaw(long pointId, PointValueType type, long fromMillis, long toMillis) {
         return jdbcTemplate.query(TdengineSqlBuilder.selectRaw(type.family()),
                 (rs, rowNum) -> new TsValue(
-                        rs.getTimestamp(1).getTime(),
+                        readMillis(rs, 1),
                         rs.getDouble(2),
                         rs.getInt(3),
-                        rs.getTimestamp(4).getTime()),
-                TdengineSqlBuilder.childTable(pointId), new Timestamp(fromMillis), new Timestamp(toMillis));
+                        readMillis(rs, 4)),
+                TdengineSqlBuilder.childTable(pointId), fromMillis, toMillis);
     }
 
     @Override
     public List<TsValue> queryRaw(long pointId, PointValueType type, long fromMillis, long toMillis, int limit) {
         return jdbcTemplate.query(TdengineSqlBuilder.selectRawWithLimit(type.family()),
                 (rs, rowNum) -> new TsValue(
-                        rs.getTimestamp(1).getTime(),
+                        readMillis(rs, 1),
                         rs.getDouble(2),
                         rs.getInt(3),
-                        rs.getTimestamp(4).getTime()),
-                TdengineSqlBuilder.childTable(pointId), new Timestamp(fromMillis), new Timestamp(toMillis), limit);
+                        readMillis(rs, 4)),
+                TdengineSqlBuilder.childTable(pointId), fromMillis, toMillis, limit);
     }
 
     @Override
@@ -139,40 +149,40 @@ public class TdengineTimeSeriesRepository implements TimeSeriesRepository {
         requireAggregateResolution(resolution);
         return jdbcTemplate.query(TdengineSqlBuilder.selectAnalog(resolution),
                 (rs, rowNum) -> new AnalogBucket(
-                        rs.getTimestamp(1).getTime(),
+                        readMillis(rs, 1),
                         rs.getDouble(2), rs.getDouble(3), rs.getDouble(4),
                         rs.getDouble(5), rs.getDouble(6), rs.getLong(7)),
-                TdengineSqlBuilder.childTable(pointId), new Timestamp(fromMillis), new Timestamp(toMillis));
+                aggChildTable(pointId, resolution), fromMillis, toMillis);
     }
 
     @Override
     public List<DigitalBucket> queryDigital(long pointId, Resolution resolution, long fromMillis, long toMillis) {
         return jdbcTemplate.query(TdengineSqlBuilder.selectDigital(resolution),
                 (rs, rowNum) -> new DigitalBucket(
-                        rs.getTimestamp(1).getTime(), rs.getInt(2), rs.getInt(3)),
-                TdengineSqlBuilder.childTable(pointId), new Timestamp(fromMillis), new Timestamp(toMillis));
+                        readMillis(rs, 1), rs.getInt(2), rs.getInt(3)),
+                TdengineSqlBuilder.childTable(pointId), fromMillis, toMillis);
     }
 
     @Override
     public List<AccumBucket> queryAccum(long pointId, Resolution resolution, long fromMillis, long toMillis) {
         return jdbcTemplate.query(TdengineSqlBuilder.selectAccum(resolution),
                 (rs, rowNum) -> new AccumBucket(
-                        rs.getTimestamp(1).getTime(),
+                        readMillis(rs, 1),
                         rs.getDouble(2), rs.getDouble(3), rs.getDouble(4), rs.getDouble(5), rs.getLong(6)),
-                TdengineSqlBuilder.childTable(pointId), new Timestamp(fromMillis), new Timestamp(toMillis));
+                TdengineSqlBuilder.childTable(pointId), fromMillis, toMillis);
     }
 
     @Override
     public Optional<TsValue> latest(long pointId, PointValueType type) {
         return jdbcTemplate.query(TdengineSqlBuilder.selectLatest(type.family()), rs -> {
-            if (!rs.next() || rs.getTimestamp(1) == null) {
+            if (!rs.next() || rs.getString(1) == null) {
                 return Optional.empty();
             }
             return Optional.of(new TsValue(
-                    rs.getTimestamp(1).getTime(),
+                    readMillis(rs, 1),
                     rs.getDouble(2),
                     rs.getInt(3),
-                    rs.getTimestamp(4).getTime()));
+                    readMillis(rs, 4)));
         }, TdengineSqlBuilder.childTable(pointId));
     }
 
@@ -189,7 +199,7 @@ public class TdengineTimeSeriesRepository implements TimeSeriesRepository {
             params.add(projectId);
             params.add(pointId);
             for (AnalogBucket bucket : chunk) {
-                params.add(new Timestamp(bucket.tsMillis()));
+                params.add(bucket.tsMillis());
                 params.add(bucket.avg());
                 params.add(bucket.min());
                 params.add(bucket.max());
@@ -199,6 +209,16 @@ public class TdengineTimeSeriesRepository implements TimeSeriesRepository {
             }
             jdbcTemplate.update(sql, params.toArray());
         }
+    }
+
+    /**
+     * 降采样子表名：日聚合由应用写入 {@code d_{pointId}}，
+     * 其余精度由流计算写入 {@code t_{pointId}}（domain-model.md 10.2）。
+     */
+    private static String aggChildTable(long pointId, Resolution resolution) {
+        return resolution == Resolution.DAY_1
+                ? TdengineSqlBuilder.dailyChildTable(pointId)
+                : TdengineSqlBuilder.childTable(pointId);
     }
 
     private static void requireAggregateResolution(Resolution resolution) {

@@ -88,8 +88,13 @@ public final class TdengineSqlBuilder {
         return sql.toString();
     }
 
+    /*
+     * 时间列统一 CAST 成 BIGINT（epoch 毫秒）：TDengine JDBC 驱动会按 JVM 默认时区
+     * 转换 TIMESTAMP，直接读 getTimestamp 在非 UTC 环境会整体偏移；读写都用整数可彻底规避。
+     */
     public static String selectRaw(PointValueType.Family family) {
-        return "SELECT ts, val, q, rts FROM " + RAW_DB + '.' + rawStable(family)
+        return "SELECT CAST(ts AS BIGINT), val, q, CAST(rts AS BIGINT) FROM " + RAW_DB + '.'
+                + rawStable(family)
                 + " WHERE tbname = ? AND ts >= ? AND ts <= ? ORDER BY ts";
     }
 
@@ -99,26 +104,26 @@ public final class TdengineSqlBuilder {
     }
 
     public static String selectAnalog(Resolution resolution) {
-        return "SELECT ts, avg_val, min_val, max_val, first_val, last_val, cnt FROM "
+        return "SELECT CAST(ts AS BIGINT), avg_val, min_val, max_val, first_val, last_val, cnt FROM "
                 + AGG_DB + '.' + aggregateStable(PointValueType.Family.ANALOG, resolution)
                 + " WHERE tbname = ? AND ts >= ? AND ts <= ? ORDER BY ts";
     }
 
     public static String selectDigital(Resolution resolution) {
-        return "SELECT ts, last_val, changes FROM "
+        return "SELECT CAST(ts AS BIGINT), last_val, changes FROM "
                 + AGG_DB + '.' + aggregateStable(PointValueType.Family.DIGITAL, resolution)
                 + " WHERE tbname = ? AND ts >= ? AND ts <= ? ORDER BY ts";
     }
 
     public static String selectAccum(Resolution resolution) {
-        return "SELECT ts, first_val, last_val, min_val, max_val, cnt FROM "
+        return "SELECT CAST(ts AS BIGINT), first_val, last_val, min_val, max_val, cnt FROM "
                 + AGG_DB + '.' + aggregateStable(PointValueType.Family.ACCUM, resolution)
                 + " WHERE tbname = ? AND ts >= ? AND ts <= ? ORDER BY ts";
     }
 
     public static String selectLatest(PointValueType.Family family) {
-        return "SELECT LAST_ROW(ts), LAST_ROW(val), LAST_ROW(q), LAST_ROW(rts) FROM "
-                + RAW_DB + '.' + rawStable(family) + " WHERE tbname = ?";
+        return "SELECT CAST(ts AS BIGINT), val, q, CAST(rts AS BIGINT) FROM "
+                + RAW_DB + '.' + rawStable(family) + " WHERE tbname = ? ORDER BY ts DESC LIMIT 1";
     }
 
     /** 单表小时用量子表名：e_{meterId}（domain-model.md 10.3）。 */
@@ -142,7 +147,7 @@ public final class TdengineSqlBuilder {
 
     /** 小时用量查询：用 tbname 过滤，避免访问不存在的子表报错。 */
     public static String selectEnergyHourly() {
-        return "SELECT ts, usage, q FROM " + AGG_DB + ".st_energy_1h"
+        return "SELECT CAST(ts AS BIGINT), usage, q FROM " + AGG_DB + ".st_energy_1h"
                 + " WHERE tbname = ? AND ts >= ? AND ts < ? ORDER BY ts";
     }
 

@@ -2,7 +2,6 @@ package com.bms.platform.timeseries.infra;
 
 import com.bms.platform.timeseries.api.EnergyHour;
 import com.bms.platform.timeseries.api.EnergyUsageStore;
-import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 import javax.sql.DataSource;
@@ -36,7 +35,7 @@ public class TdengineEnergyUsageStore implements EnergyUsageStore {
             params.add(projectId);
             params.add(meterId);
             for (EnergyHour hour : chunk) {
-                params.add(new Timestamp(hour.hourStartMillis()));
+                params.add(hour.hourStartMillis());
                 params.add(hour.usage());
                 params.add(hour.quality());
             }
@@ -48,11 +47,9 @@ public class TdengineEnergyUsageStore implements EnergyUsageStore {
     public List<EnergyHour> queryHourly(long meterId, long fromMillis, long toMillis) {
         return jdbcTemplate.query(TdengineSqlBuilder.selectEnergyHourly(),
                 (rs, rowNum) -> new EnergyHour(
-                        rs.getTimestamp(1).getTime(),
+                        TdengineTimeSeriesRepository.readMillis(rs, 1),
                         rs.getDouble(2),
                         rs.getInt(3)),
-                TdengineSqlBuilder.energyChildTable(meterId),
-                new Timestamp(fromMillis),
-                new Timestamp(toMillis));
+                TdengineSqlBuilder.energyChildTable(meterId), fromMillis, toMillis);
     }
 }

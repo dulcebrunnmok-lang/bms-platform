@@ -49,9 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
-        with:
-          enable-cache: true
-      # uv.lock 尚未纳入版本库，首次提交后可改为 uv sync --frozen
+      # 尚未提交 uv.lock，先关闭依赖缓存（缓存需要 lockfile 才能命中）
       - run: uv sync
       - run: uv run ruff check .
       - run: uv run mypy

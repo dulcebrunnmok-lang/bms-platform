@@ -28,8 +28,8 @@ class TdengineSqlBuilderTest {
     void selectRaw_shouldFilterByTbnameAndTimeRange() {
         String sql = TdengineSqlBuilder.selectRaw(PointValueType.Family.ACCUM);
 
-        assertThat(sql).isEqualTo("SELECT ts, val, q, rts FROM bms_raw.st_accum "
-                + "WHERE tbname = ? AND ts >= ? AND ts <= ? ORDER BY ts");
+        assertThat(sql).isEqualTo("SELECT CAST(ts AS BIGINT), val, q, CAST(rts AS BIGINT) "
+                + "FROM bms_raw.st_accum WHERE tbname = ? AND ts >= ? AND ts <= ? ORDER BY ts");
     }
 
     @Test
@@ -56,10 +56,11 @@ class TdengineSqlBuilderTest {
     }
 
     @Test
-    void selectLatest_shouldUseLastRow() {
+    void selectLatest_shouldOrderByTsDesc() {
         assertThat(TdengineSqlBuilder.selectLatest(PointValueType.Family.ANALOG))
-                .contains("LAST_ROW(ts)")
-                .contains("WHERE tbname = ?");
+                .contains("CAST(ts AS BIGINT)")
+                .contains("WHERE tbname = ?")
+                .endsWith("ORDER BY ts DESC LIMIT 1");
     }
 
     @Test
