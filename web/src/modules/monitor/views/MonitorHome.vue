@@ -7,7 +7,8 @@
       </div>
       <div class="toolbar">
         <ConnectionStatus />
-        <el-button @click="loadTree">刷新</el-button>
+        <span class="hint">{{ lastPushText }}</span>
+        <el-button :loading="loading" @click="loadTree">刷新</el-button>
       </div>
     </header>
 
@@ -25,6 +26,27 @@
       :closable="false"
       show-icon
     />
+
+    <ul class="stat-grid">
+      <li class="stat-card">
+        <div class="stat-label">点位总数</div>
+        <div class="stat-value">{{ points.length }}<span class="stat-unit">个</span></div>
+        <p class="stat-note">{{ scopeText }}</p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">质量正常</div>
+        <div class="stat-value">{{ summary.good }}</div>
+      </li>
+      <li class="stat-card warn">
+        <div class="stat-label">质量异常</div>
+        <div class="stat-value">{{ summary.bad }}</div>
+      </li>
+      <li class="stat-card muted">
+        <div class="stat-label">{{ realtime.isCommunicationLost ? '通讯中断' : '未收到数据' }}</div>
+        <div class="stat-value">{{ summary.pending }}</div>
+        <p class="stat-note">实时值由推送刷新，无需手动轮询</p>
+      </li>
+    </ul>
 
     <div class="monitor-grid">
       <aside class="panel space-panel">
@@ -78,11 +100,28 @@
         <header class="panel-head">
           <h3 class="panel-title">点位实时值</h3>
           <div class="panel-toolbar">
-            <span class="hint">{{ points.length }} 个点位</span>
+            <el-input
+              v-model.trim="keyword"
+              class="point-search"
+              size="small"
+              placeholder="搜索点位名称或编码"
+              clearable
+            />
+            <span class="filter-item">
+              <span>仅看异常</span>
+              <el-switch v-model="onlyAbnormal" size="small" />
+            </span>
           </div>
         </header>
-        <div class="panel-body">
-          <el-table size="small" border :data="points" empty-text="暂无点位" max-height="560">
+        <div class="panel-body" v-loading="loading">
+          <p v-if="loadedHint != null" class="hint loaded-hint">{{ loadedHint }}</p>
+          <el-table
+            size="small"
+            border
+            :data="visiblePoints"
+            :empty-text="emptyText"
+            max-height="560"
+          >
             <el-table-column prop="name" label="点位" min-width="140" />
             <el-table-column label="编码" width="150">
               <template #default="{ row }">
@@ -91,9 +130,7 @@
             </el-table-column>
             <el-table-column label="实时值" width="140">
               <template #default="{ row }">
-                <span :class="{ 'value-lost': realtime.isCommunicationLost }">
-                  {{ displayValue(row) }}
-                </span>
+                <span :class="valueClass(row)">{{ displayValue(row) }}</span>
               </template>
             </el-table-column>
             <el-table-column label="质量" min-width="120">
@@ -166,6 +203,10 @@ const router = useRouter()
 const tree = ref<SpaceNode[]>([])
 const equipments = ref<Equipment[]>([])
 const points = ref<Point[]>([])
+const pointsTotal = ref(0)
+const loading = ref(false)
+const keyword = ref('')
+const onlyAbnormal = ref(false)
 const selectedSpaceId = ref<string | null>(null)
 const selectedEquipId = ref<string | null>(null)
 const errorMessage = ref<string | null>(null)
@@ -180,6 +221,67 @@ let protocolsLoaded = false
 const selectedEquipment = computed(
   () => equipments.value.find((equipment) => equipment.id === selectedEquipId.value) ?? null,
 )
+
+const selectedSpaceName = computed(
+  () => findSpace(tree.value, selectedSpaceId.value)?.name ?? null,
+)
+
+/** 当前查看范围，用于统计卡说明，避免用户误以为统计的是全站数据。 */
+const scopeText = computed(() => {
+  if (selectedEquipment.value != null) {
+    return `设备：${selectedEquipment.value.name}`
+  }
+  return selectedSpaceName.value == null ? '未选择空间' : `空间：${selectedSpaceName.value}`
+})
+
+/** 三态统计：正常 / 质量异常 / 未收到数据（通讯中断时全部归为未收到）。 */
+const summary = computed(() => {
+  let good = 0
+  let bad = 0
+  for (const point of points.value) {
+    const state = pointState(point)
+    if (state === 'good') {
+      good += 1
+    } else if (state === 'bad') {
+      bad += 1
+    }
+  }
+  return { good, bad, pending: points.value.length - good - bad }
+})
+
+const visiblePoints = computed(() => {
+  const text = keyword.value.toLowerCase()
+  return points.value.filter((point) => {
+    if (onlyAbnormal.value && pointState(point) === 'good') {
+      return false
+    }
+    if (text === '') {
+      return true
+    }
+    return point.name.toLowerCase().includes(text) || point.code.toLowerCase().includes(text)
+  })
+})
+
+const emptyText = computed(() => {
+  if (points.value.length === 0) {
+    return '暂无点位'
+  }
+  return keyword.value !== '' || onlyAbnormal.value ? '没有匹配的点位' : '暂无点位'
+})
+
+const loadedHint = computed(() => {
+  if (selectedEquipment.value != null || pointsTotal.value <= points.value.length) {
+    return null
+  }
+  return `当前空间共 ${pointsTotal.value} 个点位，仅加载前 ${points.value.length} 个；请选择设备或搜索以缩小范围`
+})
+
+const lastPushText = computed(() => {
+  if (realtime.lastMessageAt === 0) {
+    return '尚未收到实时推送'
+  }
+  return `最近推送 ${new Date(realtime.lastMessageAt).toLocaleTimeString('zh-CN', { hour12: false })}`
+})
 
 /** 控制对话框使用的点位信息；协议加载完成后自动补全。 */
 const controlPoint = computed<ControlPointInfo | null>(() => {
@@ -214,6 +316,9 @@ watch(
     tree.value = []
     equipments.value = []
     points.value = []
+    pointsTotal.value = 0
+    keyword.value = ''
+    onlyAbnormal.value = false
     selectedSpaceId.value = null
     selectedEquipId.value = null
     controlDialogVisible.value = false
@@ -243,6 +348,7 @@ function findSpace(nodes: SpaceNode[], id: string | null): SpaceNode | null {
 
 async function loadTree(): Promise<void> {
   errorMessage.value = null
+  loading.value = true
   try {
     tree.value = await assetApi.spaceTree()
     if (findSpace(tree.value, selectedSpaceId.value) == null) {
@@ -254,6 +360,8 @@ async function loadTree(): Promise<void> {
     void loadTemplateGraphics()
   } catch (error) {
     errorMessage.value = toMessage(error)
+  } finally {
+    loading.value = false
   }
 }
 
@@ -303,6 +411,7 @@ async function loadEquipments(): Promise<void> {  if (selectedSpaceId.value == n
 async function loadPoints(): Promise<void> {
   if (selectedSpaceId.value == null) {
     points.value = []
+    pointsTotal.value = 0
     subscribePoints()
     return
   }
@@ -313,6 +422,7 @@ async function loadPoints(): Promise<void> {
     equipType: equipment?.equipType,
     size: 200,
   })
+  pointsTotal.value = page.total ?? page.items.length
   points.value =
     equipment == null
       ? page.items
@@ -405,6 +515,26 @@ async function selectEquipment(id: string): Promise<void> {
   }
 }
 
+/** 点位实时状态：正常 / 质量异常 / 未收到数据（含通讯中断）。 */
+function pointState(point: Point): 'good' | 'bad' | 'pending' {
+  if (realtime.isCommunicationLost) {
+    return 'pending'
+  }
+  const value = realtime.values[point.id]
+  if (value == null) {
+    return 'pending'
+  }
+  return decodeQuality(value.quality).good ? 'good' : 'bad'
+}
+
+function valueClass(point: Point): string {
+  const state = pointState(point)
+  if (state === 'good') {
+    return ''
+  }
+  return state === 'bad' ? 'value-bad' : 'value-lost'
+}
+
 function displayValue(point: Point): string {
   if (realtime.isCommunicationLost) {
     return '通讯中断'
@@ -435,14 +565,11 @@ function displayQuality(point: Point): string {
 
 /** 质量标签色调：正常为绿色，异常为橙色，无数据或通讯中断为灰色。 */
 function qualityTone(point: Point): 'success' | 'warning' | 'info' {
-  if (realtime.isCommunicationLost) {
-    return 'info'
+  const state = pointState(point)
+  if (state === 'good') {
+    return 'success'
   }
-  const value = realtime.values[point.id]
-  if (value == null) {
-    return 'info'
-  }
-  return decodeQuality(value.quality).good ? 'success' : 'warning'
+  return state === 'bad' ? 'warning' : 'info'
 }
 
 function displayTime(point: Point): string {
@@ -541,6 +668,27 @@ function toMessage(error: unknown): string {
 }
 
 .value-lost {
+  color: var(--bms-text-secondary);
+}
+
+.value-bad {
+  color: var(--bms-warning);
+  font-weight: 500;
+}
+
+.point-search {
+  width: 220px;
+}
+
+.loaded-hint {
+  margin: 0 0 10px;
+}
+
+.stat-card.warn .stat-value {
+  color: var(--bms-warning);
+}
+
+.stat-card.muted .stat-value {
   color: var(--bms-text-secondary);
 }
 

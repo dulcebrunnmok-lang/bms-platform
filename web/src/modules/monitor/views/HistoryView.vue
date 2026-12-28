@@ -6,7 +6,8 @@
         <p class="page-subtitle">按空间选取点位叠加查询历史趋势，一次最多 50 个点位</p>
       </div>
       <div class="toolbar">
-        <el-button @click="loadTree">刷新</el-button>
+        <el-button :disabled="!hasResult" @click="exportCsv">导出 CSV</el-button>
+        <el-button :disabled="loading" @click="loadTree">刷新</el-button>
       </div>
     </header>
 
@@ -14,7 +15,19 @@
       <aside class="panel picker-panel">
         <header class="panel-head">
           <h3 class="panel-title">空间与点位</h3>
-          <span class="panel-hint">已选 {{ selectedPointIds.length }} / 50</span>
+          <div class="panel-toolbar">
+            <span class="panel-hint">已选 {{ selectedPointIds.length }} / 50</span>
+            <el-button link type="primary" size="small" @click="selectVisiblePoints">全选</el-button>
+            <el-button
+              link
+              type="primary"
+              size="small"
+              :disabled="selectedPointIds.length === 0"
+              @click="clearSelection"
+            >
+              清空
+            </el-button>
+          </div>
         </header>
         <div class="panel-body picker-body">
           <ul v-if="tree.length > 0" class="space-tree">
@@ -90,6 +103,7 @@
             <h3 class="panel-title">历史曲线</h3>
             <div class="panel-toolbar">
               <span class="hint">{{ selectedPointIds.length }} 个点位</span>
+              <span v-if="result != null" class="hint">· {{ resultPointCount }} 个数据点</span>
             </div>
           </header>
           <div class="panel-body chart-body">
@@ -97,6 +111,13 @@
               v-if="errorMessage != null"
               :title="errorMessage"
               type="error"
+              :closable="false"
+              show-icon
+            />
+            <el-alert
+              v-if="result != null && resultPointCount === 0"
+              title="所选时间范围内没有历史数据，可尝试扩大时间范围或调整精度/聚合方式。"
+              type="info"
               :closable="false"
               show-icon
             />
@@ -188,6 +209,15 @@ const pointNames = computed<Record<string, string>>(() =>
   Object.fromEntries(points.value.map((point) => [point.id, point.name])),
 )
 
+const resultPointCount = computed(() => {
+  if (result.value == null) {
+    return 0
+  }
+  return result.value.series.reduce((total, series) => total + series.data.length, 0)
+})
+
+const hasResult = computed(() => result.value != null && resultPointCount.value > 0)
+
 onMounted(() => {
   window.addEventListener('resize', resizeChart)
   void loadTree()
@@ -264,6 +294,69 @@ function togglePoint(id: string): void {
   }
   errorMessage.value = null
   selectedPointIds.value = [...selectedPointIds.value, id]
+}
+
+/** 全选当前搜索结果的点位（最多 50 个，超出时给出提示）。 */
+function selectVisiblePoints(): void {
+  const merged = [...selectedPointIds.value]
+  let truncated = false
+  for (const point of filteredPoints.value) {
+    if (merged.includes(point.id)) {
+      continue
+    }
+    if (merged.length >= 50) {
+      truncated = true
+      break
+    }
+    merged.push(point.id)
+  }
+  selectedPointIds.value = merged
+  errorMessage.value = truncated ? '一次最多查询 50 个点位，已选前 50 个' : null
+}
+
+function clearSelection(): void {
+  selectedPointIds.value = []
+  errorMessage.value = null
+}
+
+/** 导出当前曲线为 CSV：按时间轴对齐多条序列。 */
+function exportCsv(): void {
+  if (result.value == null || result.value.series.length === 0) {
+    return
+  }
+  const series = result.value.series
+  const timeSet = new Set<number>()
+  for (const item of series) {
+    for (const tuple of item.data) {
+      timeSet.add(tuple[0])
+    }
+  }
+  const times = [...timeSet].sort((left, right) => left - right)
+  const valueMaps = series.map(
+    (item) => new Map(item.data.map((tuple) => [tuple[0], tuple[1]])),
+  )
+  const header = ['时间', ...series.map((item) => pointNames.value[item.pointId] ?? item.pointId)]
+  const rows = times.map((ts) => [
+    formatCsvTime(ts),
+    ...valueMaps.map((map) => {
+      const value = map.get(ts)
+      return value == null ? '' : String(value)
+    }),
+  ])
+  const csv = [header, ...rows]
+    .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','))
+    .join('\r\n')
+  const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `history-${rangeKey.value}-${Date.now()}.csv`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+function formatCsvTime(ts: number): string {
+  return new Date(ts).toLocaleString('zh-CN', { hour12: false })
 }
 
 function changeRange(key: TimeRangeKey): void {

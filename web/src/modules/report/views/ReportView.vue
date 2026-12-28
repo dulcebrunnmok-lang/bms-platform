@@ -6,7 +6,7 @@
         <p class="page-subtitle">按模板生成能耗与告警报表，支持 Excel 与 PDF 导出</p>
       </div>
       <div class="toolbar">
-        <el-button :disabled="loading" @click="reload()">刷新</el-button>
+        <el-button :loading="loading" @click="reload()">刷新</el-button>
       </div>
     </header>
 
@@ -138,6 +138,27 @@
       <section class="panel">
         <header class="panel-head">
           <h3 class="panel-title">生成报表</h3>
+          <div class="filter-bar">
+            <el-select v-model="kindFilter" size="small" style="width: 140px">
+              <el-option label="全部类型" value="" />
+              <el-option
+                v-for="(label, kind) in REPORT_KIND_LABELS"
+                :key="kind"
+                :label="label"
+                :value="kind"
+              />
+            </el-select>
+            <el-select v-model="statusFilter" size="small" style="width: 120px">
+              <el-option label="全部状态" value="" />
+              <el-option
+                v-for="(label, status) in REPORT_STATUS_LABELS"
+                :key="status"
+                :label="label"
+                :value="status"
+              />
+            </el-select>
+            <span class="hint">共 {{ filteredReports.length }} 份</span>
+          </div>
         </header>
 
         <div class="panel-body">
@@ -170,10 +191,10 @@
 
           <el-table
             v-loading="loading"
-            :data="reports"
+            :data="filteredReports"
             size="small"
             border
-            empty-text="暂无报表"
+            :empty-text="reports.length === 0 ? '暂无报表，可先在左侧选择模板生成' : '没有符合筛选条件的报表'"
           >
             <el-table-column prop="name" label="报表" min-width="180" />
             <el-table-column label="类型" width="120">
@@ -208,24 +229,32 @@
                 <span v-else class="empty-inline">—</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="140" fixed="right">
+            <el-table-column label="生成时间" width="170">
               <template #default="{ row }">
-                <el-button
-                  v-if="row.status === 'SUCCEEDED'"
-                  link
-                  type="primary"
-                  @click="download(row.id, 'XLSX')"
-                >
-                  Excel
-                </el-button>
-                <el-button
-                  v-if="row.status === 'SUCCEEDED'"
-                  link
-                  type="primary"
-                  @click="download(row.id, 'PDF')"
-                >
-                  PDF
-                </el-button>
+                <span class="mono">{{ formatTime(row.generatedAt) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="150" fixed="right">
+              <template #default="{ row }">
+                <template v-if="row.status === 'SUCCEEDED'">
+                  <el-button
+                    link
+                    type="primary"
+                    :loading="downloadingKey === `${row.id}-XLSX`"
+                    @click="download(row.id, 'XLSX')"
+                  >
+                    Excel
+                  </el-button>
+                  <el-button
+                    link
+                    type="primary"
+                    :loading="downloadingKey === `${row.id}-PDF`"
+                    @click="download(row.id, 'PDF')"
+                  >
+                    PDF
+                  </el-button>
+                </template>
+                <span v-else class="empty-inline">—</span>
               </template>
             </el-table-column>
           </el-table>
@@ -237,6 +266,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 import { ApiError } from '@/api/http'
 import {
@@ -263,6 +293,12 @@ const generating = ref(false)
 
 const creatingTemplate = ref(false)
 
+const kindFilter = ref('')
+
+const statusFilter = ref('')
+
+const downloadingKey = ref<string | null>(null)
+
 const errorMessage = ref<string | null>(null)
 
 const notice = ref<string | null>(null)
@@ -280,6 +316,15 @@ const canWriteTemplate = computed(() => auth.hasPermission('rpt:template:write')
 
 const canGenerate = computed(() => auth.hasPermission('rpt:report:generate'))
 
+const filteredReports = computed(() =>
+  reports.value.filter((report) => {
+    if (kindFilter.value !== '' && report.kind !== kindFilter.value) {
+      return false
+    }
+    return statusFilter.value === '' || report.status === statusFilter.value
+  }),
+)
+
 onMounted(() => {
   void reload()
 })
@@ -294,24 +339,26 @@ watch(
 async function reload(): Promise<void> {
   loading.value = true
   errorMessage.value = null
-  await Promise.all([loadTemplates(), loadReports()])
-  loading.value = false
+  try {
+    const [templateList, reportPage] = await Promise.all([
+      reportApi.listTemplates(),
+      reportApi.list({ size: 50 }),
+    ])
+    templates.value = templateList
+    reports.value = reportPage.items
+  } catch (error) {
+    errorMessage.value = toMessage(error)
+  } finally {
+    loading.value = false
+  }
 }
 
 async function loadTemplates(): Promise<void> {
-  try {
-    templates.value = await reportApi.listTemplates()
-  } catch {
-    templates.value = []
-  }
+  templates.value = await reportApi.listTemplates()
 }
 
 async function loadReports(): Promise<void> {
-  try {
-    reports.value = (await reportApi.list({ size: 50 })).items
-  } catch {
-    reports.value = []
-  }
+  reports.value = (await reportApi.list({ size: 50 })).items
 }
 
 function isEnergyKind(kind: string): boolean {
@@ -332,6 +379,10 @@ async function initBuiltin(): Promise<void> {
 }
 
 async function createTemplate(): Promise<void> {
+  if (templateForm.name === '') {
+    ElMessage.warning('请填写模板名称')
+    return
+  }
   saving.value = true
   errorMessage.value = null
   try {
@@ -356,12 +407,22 @@ async function createTemplate(): Promise<void> {
 }
 
 async function removeTemplate(id: string): Promise<void> {
-  if (!window.confirm('确认删除该报表模板？')) {
+  try {
+    await ElMessageBox.confirm('确认删除该报表模板？已生成的报表记录不受影响。', '删除确认', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
     return
   }
   try {
     await reportApi.deleteTemplate(id)
+    if (generateForm.templateId === id) {
+      generateForm.templateId = ''
+    }
     await loadTemplates()
+    ElMessage.success('模板已删除')
   } catch (error) {
     errorMessage.value = toMessage(error)
   }
@@ -378,19 +439,27 @@ async function generate(): Promise<void> {
     errorMessage.value = '请选择报表模板'
     return
   }
+  if (
+    generateForm.periodStart !== '' &&
+    generateForm.periodEnd !== '' &&
+    generateForm.periodStart > generateForm.periodEnd
+  ) {
+    errorMessage.value = '结束日期不能早于开始日期'
+    return
+  }
   generating.value = true
   errorMessage.value = null
-  notice.value = null
+  notice.value = '报表生成中，请稍候…'
   try {
     const result = await reportApi.generate({
       templateId: generateForm.templateId,
       periodStart: generateForm.periodStart === '' ? undefined : generateForm.periodStart,
       periodEnd: generateForm.periodEnd === '' ? undefined : generateForm.periodEnd,
     })
-    notice.value = `已提交生成任务（${result.taskId}）`
     await pollReport(result.reportId)
     await loadReports()
   } catch (error) {
+    notice.value = null
     errorMessage.value = toMessage(error)
   } finally {
     generating.value = false
@@ -405,21 +474,34 @@ async function pollReport(id: string): Promise<void> {
       return
     }
     if (report.status === 'FAILED') {
+      notice.value = null
       errorMessage.value = report.error ?? '报表生成失败'
       return
     }
     await new Promise((resolve) => window.setTimeout(resolve, 500))
   }
+  notice.value = null
   errorMessage.value = '报表生成超时，请稍后在列表中查看'
 }
 
 async function download(id: string, format: 'XLSX' | 'PDF'): Promise<void> {
+  downloadingKey.value = `${id}-${format}`
   errorMessage.value = null
   try {
     await reportApi.download(id, format)
   } catch (error) {
     errorMessage.value = toMessage(error)
+  } finally {
+    downloadingKey.value = null
   }
+}
+
+function formatTime(value: string | null | undefined): string {
+  if (value == null) {
+    return '—'
+  }
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', { hour12: false })
 }
 
 function toMessage(error: unknown): string {

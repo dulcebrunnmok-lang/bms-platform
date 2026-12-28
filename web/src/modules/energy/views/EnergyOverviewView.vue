@@ -6,6 +6,7 @@
         <p class="page-subtitle">日结算完成后自动更新，所有数据带质量标识</p>
       </div>
       <div class="toolbar">
+        <el-button :disabled="trendItems.length === 0" @click="exportCsv">导出明细</el-button>
         <el-button :loading="loading" @click="reload">刷新</el-button>
       </div>
     </header>
@@ -43,6 +44,16 @@
         :clearable="false"
         style="width: 150px"
       />
+      <el-button-group>
+        <el-button
+          v-for="preset in RANGE_PRESETS"
+          :key="preset.key"
+          size="small"
+          @click="applyPreset(preset.key)"
+        >
+          {{ preset.label }}
+        </el-button>
+      </el-button-group>
       <el-button type="primary" :loading="loading" @click="reload">查询</el-button>
     </div>
 
@@ -243,6 +254,7 @@ import { BarChart, LineChart, PieChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 
 import {
   energyApi,
@@ -257,7 +269,7 @@ import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 
 import QualityTag from '../components/QualityTag.vue'
-import { qualityPrompt } from '../quality'
+import { qualityMeta, qualityPrompt } from '../quality'
 
 echarts.use([
   BarChart,
@@ -276,6 +288,15 @@ const ENERGY_TYPES: { value: EnergyType; label: string }[] = [
   { value: 'COOLING', label: '冷量' },
   { value: 'HEATING', label: '热量' },
   { value: 'STEAM', label: '蒸汽' },
+]
+
+type RangePresetKey = 'month' | '7d' | '30d' | 'year'
+
+const RANGE_PRESETS: { key: RangePresetKey; label: string }[] = [
+  { key: 'month', label: '本月' },
+  { key: '7d', label: '近 7 天' },
+  { key: '30d', label: '近 30 天' },
+  { key: 'year', label: '今年' },
 ]
 
 const auth = useAuthStore()
@@ -363,6 +384,10 @@ watch(
 )
 
 async function reload(): Promise<void> {
+  if (fromDate.value > toDate.value) {
+    errorMessage.value = '开始日期不能晚于结束日期'
+    return
+  }
   loading.value = true
   errorMessage.value = null
   const from = toIso(fromDate.value)
@@ -521,9 +546,54 @@ async function feedback(id: string, value: 'CONFIRMED' | 'FALSE_POSITIVE'): Prom
   try {
     const updated = await aiApi.feedback(id, value)
     aiAnomalies.value = aiAnomalies.value.map((item) => (item.id === updated.id ? updated : item))
+    ElMessage.success(value === 'CONFIRMED' ? '已确认该异常' : '已标记为误报')
   } catch (error) {
     aiHint.value = error instanceof ApiError ? error.message : '反馈失败，请稍后重试'
   }
+}
+
+function applyPreset(key: RangePresetKey): void {
+  const end = new Date()
+  let start: Date
+  if (key === 'month') {
+    start = new Date(end.getFullYear(), end.getMonth(), 1)
+  } else if (key === '7d') {
+    start = new Date(end.getTime() - 6 * 24 * 60 * 60 * 1000)
+  } else if (key === '30d') {
+    start = new Date(end.getTime() - 29 * 24 * 60 * 60 * 1000)
+  } else {
+    start = new Date(end.getFullYear(), 0, 1)
+  }
+  fromDate.value = localDate(start)
+  toDate.value = localDate(end)
+  void reload()
+}
+
+/** 导出当前查询的能耗明细，便于线下核算。 */
+function exportCsv(): void {
+  if (trendItems.value.length === 0) {
+    return
+  }
+  const unit = resultUnit.value
+  const header = ['时间', `用量（${unit}）`, '碳排放（kgCO₂）', '质量', '同比值', '同比（%）']
+  const rows = trendItems.value.map((item) => [
+    item.statTime.slice(0, 10),
+    formatValue(item.usage),
+    formatValue(item.carbonKg),
+    qualityMeta(item.quality).label,
+    formatValue(item.compareValue),
+    formatPercent(item.compareRatio),
+  ])
+  const csv = [header, ...rows]
+    .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','))
+    .join('\r\n')
+  const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `energy-${energyType.value}-${fromDate.value}-${toDate.value}.csv`
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 function anomalyReason(reason: string | undefined): string {
