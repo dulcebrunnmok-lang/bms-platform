@@ -53,3 +53,13 @@ npm run dev
 - 按 [docs/tasks/phase1-tasks.md](docs/tasks/phase1-tasks.md) 的顺序**一次只执行一个任务卡**，完成并自测后再进入下一张。
 - 上述文档是唯一依据。**代码与文档不一致时，先改文档，再改代码**，不允许代码先跑偏再回补文档。
 
+## 贡献与安全
+
+- 贡献流程、自测要求与提交规范见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- 安全问题请按 [SECURITY.md](SECURITY.md) 私下报告，不要公开 Issue。
+- 本项目为实验/演示性质：仓库内不含真实账号、凭据与生产数据，默认 Compose 拓扑仅用于本地验证。
+
+## 许可证
+
+[MIT License](LICENSE) © 2026 bms-platform contributors
+
