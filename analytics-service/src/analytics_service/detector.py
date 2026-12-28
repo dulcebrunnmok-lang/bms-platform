@@ -87,7 +87,9 @@ def detect(
             if score > threshold and residual > threshold_value:
                 reason = _reason(point.ts, expected)
                 baseline_anomalies.append(
-                    DetectedAnomaly(meter_id, point.ts, point.value, expected, round(score, 3), reason)
+                    DetectedAnomaly(
+                        meter_id, point.ts, point.value, expected, round(score, 3), reason
+                    )
                 )
             training_rows.append(
                 (
@@ -133,15 +135,24 @@ def _lightgbm_anomalies(
     min_effect: float,
 ) -> list[DetectedAnomaly] | None:  # pragma: no cover - 需安装 LightGBM
     try:
-        dataset = lgb.Dataset([row[0] for row in training_rows], label=[row[1] for row in training_rows])
+        dataset = lgb.Dataset(
+            [row[0] for row in training_rows], label=[row[1] for row in training_rows]
+        )
         booster = lgb.train(
             {"objective": "regression", "verbosity": -1, "num_leaves": 15, "min_data_in_leaf": 5},
             dataset,
             num_boost_round=60,
         )
         predictions = booster.predict([row[0] for row in training_rows])
-        residuals = [row[1] - prediction for row, prediction in zip(training_rows, predictions, strict=True)]
-        scale = max(statistics.pstdev(residuals), 0.1 * statistics.mean(abs(r) for r in residuals), 0.5)
+        residuals = [
+            row[1] - prediction
+            for row, prediction in zip(training_rows, predictions, strict=True)
+        ]
+        scale = max(
+            statistics.pstdev(residuals),
+            0.1 * statistics.mean(abs(r) for r in residuals),
+            0.5,
+        )
     except Exception:  # noqa: BLE001
         return None
 
