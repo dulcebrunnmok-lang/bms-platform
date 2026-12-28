@@ -27,6 +27,11 @@
         <div class="stat-value">{{ pointTotal }}<span class="stat-unit">点</span></div>
         <p class="stat-note">支持编码、名称、网关与可写状态检索</p>
       </li>
+      <li class="stat-card">
+        <div class="stat-label">当前空间可写点位</div>
+        <div class="stat-value">{{ writablePointTotal }}<span class="stat-unit">点</span></div>
+        <p class="stat-note">可下发控制指令的点位，按空间范围统计</p>
+      </li>
     </ul>
 
     <div class="layout">
@@ -39,15 +44,24 @@
           <el-button link type="primary" @click="loadTree">刷新</el-button>
         </div>
         <div class="panel-body tree-body">
+          <el-input
+            v-model="treeFilter"
+            placeholder="搜索空间名称或编码"
+            clearable
+            size="small"
+            class="tree-search"
+          />
           <el-button class="all-spaces" :type="selectedSpaceId == null ? 'primary' : 'default'" plain @click="selectAllSpaces">
             全部空间
           </el-button>
           <el-tree
             v-if="tree.length > 0"
+            ref="treeRef"
             :data="tree"
             node-key="id"
             highlight-current
             :props="{ label: 'name', children: 'children' }"
+            :filter-node-method="filterTreeNode"
             :expand-on-click-node="false"
             @node-click="onSpaceSelect"
           >
@@ -81,7 +95,18 @@
                 @keyup.enter="searchEquipments"
                 @clear="searchEquipments"
               />
-              <el-input v-model="equipTypeFilter" placeholder="设备类型，如 ahu" clearable class="filter-type" @keyup.enter="searchEquipments" />
+              <el-select
+                v-model="equipTypeFilter"
+                clearable
+                filterable
+                allow-create
+                default-first-option
+                placeholder="全部设备类型"
+                class="filter-type"
+                @change="searchEquipments"
+              >
+                <el-option v-for="type in equipTypeOptions" :key="type" :label="type" :value="type" />
+              </el-select>
               <el-button type="primary" plain @click="searchEquipments">查询</el-button>
               <span class="spacer" />
               <el-button @click="openTemplateDialog" :disabled="selectedSpaceId == null">按模板创建</el-button>
@@ -311,8 +336,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox, ElTree } from 'element-plus'
 import type { UploadFile } from 'element-plus'
 
 import { assetApi } from '@/api/assets'
@@ -337,6 +362,8 @@ const spaceTypes = [
 ]
 
 const tree = ref<SpaceNode[]>([])
+const treeRef = ref<InstanceType<typeof ElTree> | null>(null)
+const treeFilter = ref('')
 const selectedSpaceId = ref<string | null>(null)
 const equipments = ref<Equipment[]>([])
 const points = ref<Point[]>([])
@@ -350,6 +377,7 @@ const writableFilter = ref<boolean | null>(null)
 const gatewayFilter = ref<string | null>(null)
 const equipmentTotal = ref(0)
 const pointTotal = ref(0)
+const writablePointTotal = ref(0)
 const equipPage = ref(1)
 const pointPage = ref(1)
 const equipSize = ref(20)
@@ -405,6 +433,21 @@ const equipTitle = computed(() => {
 const selectedSpaceName = computed(() => findSpace(tree.value, selectedSpaceId.value)?.name ?? '全部空间')
 const flatSpaces = computed(() => flatten(tree.value))
 const parentCandidates = computed(() => flatSpaces.value.filter((node) => node.id !== spaceForm.id))
+const equipTypeOptions = computed(() =>
+  [...new Set(templates.value.map((template) => template.equipType).filter((type) => type !== ''))].sort(),
+)
+
+watch(treeFilter, (value) => {
+  treeRef.value?.filter(value.trim())
+})
+
+function filterTreeNode(value: string, data: Record<string, unknown>): boolean {
+  if (value === '') {
+    return true
+  }
+  const keyword = value.toLowerCase()
+  return `${String(data.name ?? '')} ${String(data.code ?? '')}`.toLowerCase().includes(keyword)
+}
 
 function flatten(nodes: SpaceNode[]): SpaceNode[] {
   const result: SpaceNode[] = []
@@ -475,16 +518,25 @@ async function loadEquipments(): Promise<void> {
 async function loadPoints(): Promise<void> {
   loadingPoint.value = true
   try {
-    const result = await assetApi.listPoints({
-      keyword: pointKeyword.value.trim() || undefined,
-      spaceId: selectedSpaceId.value ?? undefined,
-      gatewayId: gatewayFilter.value ?? undefined,
-      writable: writableFilter.value ?? undefined,
-      page: pointPage.value,
-      size: pointSize.value,
-    })
+    const [result, writable] = await Promise.all([
+      assetApi.listPoints({
+        keyword: pointKeyword.value.trim() || undefined,
+        spaceId: selectedSpaceId.value ?? undefined,
+        gatewayId: gatewayFilter.value ?? undefined,
+        writable: writableFilter.value ?? undefined,
+        page: pointPage.value,
+        size: pointSize.value,
+      }),
+      assetApi.listPoints({
+        spaceId: selectedSpaceId.value ?? undefined,
+        writable: true,
+        page: 1,
+        size: 1,
+      }),
+    ])
     points.value = result.items as unknown as Point[]
     pointTotal.value = result.total
+    writablePointTotal.value = writable.total
     if (result.items.length === 0 && pointPage.value > 1 && result.total > 0) {
       pointPage.value = Math.max(1, Math.ceil(result.total / pointSize.value))
       await loadPoints()
@@ -833,7 +885,7 @@ onMounted(async () => {
 
 <style scoped>
 .asset-stats {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .layout {
@@ -856,6 +908,10 @@ onMounted(async () => {
 
 .all-spaces {
   width: 100%;
+  margin-bottom: 10px;
+}
+
+.tree-search {
   margin-bottom: 10px;
 }
 

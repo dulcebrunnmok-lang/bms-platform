@@ -116,6 +116,11 @@ export const graphicApi = {
     return apiRequest<Graphic>(`/api/v1/graphics/${id}:publish`, { method: 'POST' })
   },
 
+  /** 删除画面；引用该画面的导航图元会失效。 */
+  remove(id: string): Promise<void> {
+    return apiRequest<void>(`/api/v1/graphics/${id}`, { method: 'DELETE' })
+  },
+
   /** 导入内置模板画面（空调箱、新风机、冷站总图），已存在时不覆盖。 */
   initBuiltinTemplates(): Promise<Graphic[]> {
     return apiRequest<Graphic[]>('/api/v1/graphics/builtin-templates', { method: 'POST' })

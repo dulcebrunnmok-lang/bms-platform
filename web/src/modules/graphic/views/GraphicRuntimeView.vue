@@ -6,7 +6,7 @@
         <div class="head-text">
           <h2 class="page-title">{{ graphic?.name ?? '组态运行态' }}</h2>
           <p class="page-subtitle">
-            实时值已绑定 {{ pointCount }} 个点位 · 渲染 {{ fps }} FPS
+            实时值已绑定 {{ pointCount }} 个点位 · {{ bound.length }} 个图元 · 渲染 {{ fps }} FPS
           </p>
         </div>
         <el-tag v-if="publishedVersion > 0" size="small" type="success">
@@ -14,16 +14,26 @@
         </el-tag>
       </div>
       <div class="toolbar">
-        <label v-if="isTemplate && equipments.length > 0" class="equip-picker">
-          <span>设备</span>
-          <select class="equip-select" :value="selectedEquipId ?? ''" @change="onEquipChange">
-            <option v-for="equipment in equipments" :key="equipment.id" :value="equipment.id">
-              {{ equipment.name }}（{{ equipment.code }}）
-            </option>
-          </select>
-        </label>
+        <el-select
+          v-if="isTemplate && equipments.length > 0"
+          :model-value="selectedEquipId ?? ''"
+          filterable
+          placeholder="选择设备"
+          style="width: 240px"
+          @change="onEquipSelect"
+        >
+          <el-option
+            v-for="equipment in equipments"
+            :key="equipment.id"
+            :label="`${equipment.name} · ${equipment.code}`"
+            :value="equipment.id"
+          />
+        </el-select>
         <ConnectionStatus />
-        <el-button @click="init">刷新</el-button>
+        <el-button :loading="refreshing" @click="refresh">刷新</el-button>
+        <el-button @click="toggleFullscreen">
+          {{ isFullscreen ? '退出全屏' : '全屏' }}
+        </el-button>
         <el-button
           v-if="
             auth.hasPermission('gfx:graphic:write') &&
@@ -54,7 +64,7 @@
       show-icon
     />
 
-    <div v-loading="loading" element-loading-text="画面加载中…" class="canvas-panel">
+    <div ref="canvasHost" v-loading="loading" element-loading-text="画面加载中…" class="canvas-panel">
       <GraphicCanvas
         v-if="content != null && bound.length > 0"
         :content="content"
@@ -65,9 +75,21 @@
       />
       <el-empty
         v-else-if="!loading && displayError == null"
-        description="画面没有图元"
+        :description="
+          isTemplate
+            ? '该设备在模板画面中没有可渲染的绑定图元'
+            : '画面没有图元，请到组态编辑器中添加'
+        "
         :image-size="72"
-      />
+      >
+        <el-button
+          v-if="auth.hasPermission('gfx:graphic:write') && graphic?.kind !== 'FLOOR_PLAN'"
+          type="primary"
+          @click="router.push({ name: 'graphic-editor', params: { id: graphicId } })"
+        >
+          去编辑器
+        </el-button>
+      </el-empty>
       <p v-else-if="!loading" class="canvas-fallback">画面暂不可用，请检查上方提示</p>
     </div>
 
@@ -111,6 +133,12 @@ const controlDialogVisible = ref(false)
 const selectedPoint = ref<Point | null>(null)
 
 const fps = ref(0)
+
+const refreshing = ref(false)
+
+const isFullscreen = ref(false)
+
+const canvasHost = ref<HTMLElement | null>(null)
 
 const {
   content,
@@ -158,10 +186,12 @@ let frameWindowStart = 0
 onMounted(() => {
   void init()
   startFrameMeter()
+  document.addEventListener('fullscreenchange', onFullscreenChange)
 })
 
 onBeforeUnmount(() => {
   stopFrameMeter()
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
   clear()
 })
 
@@ -233,8 +263,16 @@ async function loadEquipments(): Promise<void> {
   }
 }
 
-async function onEquipChange(event: Event): Promise<void> {
-  const id = (event.target as HTMLSelectElement).value
+async function refresh(): Promise<void> {
+  refreshing.value = true
+  try {
+    await init()
+  } finally {
+    refreshing.value = false
+  }
+}
+
+async function onEquipSelect(id: string): Promise<void> {
   if (id === '' || id === selectedEquipId.value) {
     return
   }
@@ -242,6 +280,22 @@ async function onEquipChange(event: Event): Promise<void> {
   detailError.value = null
   await router.replace({ query: { ...route.query, equipId: id } })
   await load(graphicId.value, id)
+}
+
+function onFullscreenChange(): void {
+  isFullscreen.value = document.fullscreenElement === canvasHost.value
+}
+
+async function toggleFullscreen(): Promise<void> {
+  try {
+    if (document.fullscreenElement != null) {
+      await document.exitFullscreen()
+      return
+    }
+    await canvasHost.value?.requestFullscreen()
+  } catch {
+    controlError.value = '浏览器拒绝进入全屏，请检查权限或手动按 F11'
+  }
 }
 
 async function onElementClick(item: BoundElement): Promise<void> {
@@ -339,33 +393,15 @@ function toMessage(error: unknown): string {
   color: var(--bms-primary);
 }
 
-.equip-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.equip-select {
-  height: 32px;
-  max-width: 240px;
-  padding: 0 10px;
-  border: 1px solid var(--bms-border);
-  border-radius: var(--bms-radius-sm);
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 13px;
-  outline: none;
-}
-
-.equip-select:focus {
-  border-color: var(--bms-primary);
-}
-
 .canvas-panel {
   height: calc(100vh - 250px);
   min-height: 400px;
+}
+
+.canvas-panel:fullscreen {
+  height: 100vh;
+  padding: 16px;
+  background: var(--bms-bg);
 }
 
 .canvas-fallback {
