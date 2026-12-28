@@ -11,13 +11,44 @@
       </div>
     </header>
 
+    <ul class="stat-grid">
+      <li class="stat-card">
+        <div class="stat-label">已选点位</div>
+        <div class="stat-value">
+          {{ selectedPointIds.length }}<span class="stat-unit">/ 50</span>
+        </div>
+        <p class="stat-note">{{ selectedSpaceName }}</p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">返回数据点</div>
+        <div class="stat-value">{{ resultPointCount }}<span class="stat-unit">个</span></div>
+        <p class="stat-note">
+          {{ result == null ? '尚未查询' : `${visibleSeriesCount} 条曲线显示中` }}
+        </p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">精度 / 聚合</div>
+        <div class="stat-value">{{ actualResolution }}</div>
+        <p class="stat-note">聚合方式 {{ agg }}</p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">质量异常点</div>
+        <div class="stat-value">{{ badQualityCount }}<span class="stat-unit">个</span></div>
+        <p class="stat-note">
+          {{ latestTimeText === '' ? '暂无数据时间' : `最新数据 ${latestTimeText}` }}
+        </p>
+      </li>
+    </ul>
+
     <div class="history-grid">
       <aside class="panel picker-panel">
         <header class="panel-head">
           <h3 class="panel-title">空间与点位</h3>
           <div class="panel-toolbar">
             <span class="panel-hint">已选 {{ selectedPointIds.length }} / 50</span>
-            <el-button link type="primary" size="small" @click="selectVisiblePoints">全选</el-button>
+            <el-button link type="primary" size="small" @click="selectVisiblePoints"
+              >全选</el-button
+            >
             <el-button
               link
               type="primary"
@@ -78,11 +109,21 @@
               </el-button-group>
               <span class="filter-item">精度</span>
               <el-select v-model="resolution" size="small" style="width: 110px">
-                <el-option v-for="value in resolutions" :key="value" :label="value" :value="value" />
+                <el-option
+                  v-for="value in resolutions"
+                  :key="value"
+                  :label="value"
+                  :value="value"
+                />
               </el-select>
               <span class="filter-item">聚合</span>
               <el-select v-model="agg" size="small" style="width: 110px">
-                <el-option v-for="value in aggregations" :key="value" :label="value" :value="value" />
+                <el-option
+                  v-for="value in aggregations"
+                  :key="value"
+                  :label="value"
+                  :value="value"
+                />
               </el-select>
               <span v-if="result != null" class="hint">实际精度 {{ result.resolution }}</span>
               <span class="spacer" />
@@ -102,7 +143,9 @@
           <header class="panel-head">
             <h3 class="panel-title">历史曲线</h3>
             <div class="panel-toolbar">
-              <span class="hint">{{ selectedPointIds.length }} 个点位</span>
+              <span class="hint"
+                >{{ visibleSeriesCount }} / {{ selectedPointIds.length }} 个点位</span
+              >
               <span v-if="result != null" class="hint">· {{ resultPointCount }} 个数据点</span>
             </div>
           </header>
@@ -127,6 +170,69 @@
               :image-size="72"
               description="选择左侧点位后点击“查询”查看历史曲线"
             />
+            <el-empty
+              v-else-if="visibleSeriesCount === 0"
+              :image-size="72"
+              description="已隐藏全部曲线，可在下方点位统计中恢复显示"
+            />
+          </div>
+        </section>
+
+        <section v-if="result != null && seriesStats.length > 0" class="panel">
+          <header class="panel-head">
+            <h3 class="panel-title">点位统计</h3>
+            <span class="panel-hint">
+              点击行切换曲线显示<template v-if="hiddenPointIds.length > 0">
+                （{{ hiddenPointIds.length }} 条已隐藏）</template
+              >
+            </span>
+          </header>
+          <div class="panel-body">
+            <el-table
+              :data="seriesStats"
+              size="small"
+              border
+              :row-class-name="rowClassName"
+              @row-click="onRowClick"
+            >
+              <el-table-column prop="name" label="点位" min-width="160" show-overflow-tooltip />
+              <el-table-column prop="unit" label="单位" width="80" />
+              <el-table-column prop="count" label="点数" width="80" align="right" />
+              <el-table-column label="平均" width="100" align="right">
+                <template #default="{ row }">
+                  <span class="num">{{ formatStat(row.avg) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="最小" width="100" align="right">
+                <template #default="{ row }">
+                  <span class="num">{{ formatStat(row.min) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="最大" width="100" align="right">
+                <template #default="{ row }">
+                  <span class="num">{{ formatStat(row.max) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="最新值" width="120" align="right">
+                <template #default="{ row }">
+                  <span class="num">{{ formatStat(row.latest) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="质量异常" width="100" align="right">
+                <template #default="{ row }">
+                  <span :class="row.badCount > 0 ? 'bad-count' : 'empty-inline'">
+                    {{ row.badCount }}
+                  </span>
+                </template>
+              </el-table-column>
+              <el-table-column label="显示" width="80" align="center">
+                <template #default="{ row }">
+                  <el-tag :type="row.hidden ? 'info' : 'success'" size="small" effect="plain">
+                    {{ row.hidden ? '已隐藏' : '显示中' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+            </el-table>
           </div>
         </section>
       </div>
@@ -200,8 +306,7 @@ const filteredPoints = computed(() => {
     return points.value
   }
   return points.value.filter(
-    (point) =>
-      point.name.toLowerCase().includes(text) || point.code.toLowerCase().includes(text),
+    (point) => point.name.toLowerCase().includes(text) || point.code.toLowerCase().includes(text),
   )
 })
 
@@ -217,6 +322,85 @@ const resultPointCount = computed(() => {
 })
 
 const hasResult = computed(() => result.value != null && resultPointCount.value > 0)
+
+interface SeriesStat {
+  pointId: string
+  name: string
+  unit: string
+  count: number
+  avg: number | null
+  min: number | null
+  max: number | null
+  latest: number | null
+  latestAt: number | null
+  badCount: number
+  hidden: boolean
+}
+
+/** 被用户隐藏的曲线：与下方统计表联动，避免点位过多时互相遮挡。 */
+const hiddenPointIds = ref<string[]>([])
+
+const visibleSeries = computed(() => {
+  const series = result.value?.series ?? []
+  return series.filter((item) => !hiddenPointIds.value.includes(item.pointId))
+})
+
+const visibleSeriesCount = computed(() => visibleSeries.value.length)
+
+const actualResolution = computed(() => result.value?.resolution ?? resolution.value)
+
+const seriesStats = computed<SeriesStat[]>(() =>
+  (result.value?.series ?? []).map((item) => {
+    const values = item.data
+      .map((tuple) => tuple[1])
+      .filter((value): value is number => value != null)
+    const last = item.data[item.data.length - 1]
+    return {
+      pointId: item.pointId,
+      name: pointNames.value[item.pointId] ?? item.pointId,
+      unit: item.unit ?? '',
+      count: item.data.length,
+      avg:
+        values.length === 0 ? null : values.reduce((sum, value) => sum + value, 0) / values.length,
+      min: values.length === 0 ? null : Math.min(...values),
+      max: values.length === 0 ? null : Math.max(...values),
+      latest: last?.[1] ?? null,
+      latestAt: last?.[0] ?? null,
+      badCount: item.data.filter((tuple) => tuple[2] !== 0).length,
+      hidden: hiddenPointIds.value.includes(item.pointId),
+    }
+  }),
+)
+
+const badQualityCount = computed(() =>
+  seriesStats.value.reduce((total, row) => total + row.badCount, 0),
+)
+
+const latestTimeText = computed(() => {
+  const times = seriesStats.value
+    .map((row) => row.latestAt)
+    .filter((value): value is number => value != null)
+  return times.length === 0 ? '' : formatCsvTime(Math.max(...times))
+})
+
+const spaceNames = computed(() => {
+  const names = new Map<string, string>()
+  const walk = (nodes: SpaceNode[]): void => {
+    for (const node of nodes) {
+      names.set(node.id, node.name)
+      walk(node.children ?? [])
+    }
+  }
+  walk(tree.value)
+  return names
+})
+
+const selectedSpaceName = computed(() => {
+  if (selectedSpaceId.value == null) {
+    return '未选择空间'
+  }
+  return `空间：${spaceNames.value.get(selectedSpaceId.value) ?? selectedSpaceId.value}`
+})
 
 onMounted(() => {
   window.addEventListener('resize', resizeChart)
@@ -237,6 +421,7 @@ watch(
     points.value = []
     tree.value = []
     selectedSpaceId.value = null
+    hiddenPointIds.value = []
     chart?.clear()
     await loadTree()
   },
@@ -332,9 +517,7 @@ function exportCsv(): void {
     }
   }
   const times = [...timeSet].sort((left, right) => left - right)
-  const valueMaps = series.map(
-    (item) => new Map(item.data.map((tuple) => [tuple[0], tuple[1]])),
-  )
+  const valueMaps = series.map((item) => new Map(item.data.map((tuple) => [tuple[0], tuple[1]])))
   const header = ['时间', ...series.map((item) => pointNames.value[item.pointId] ?? item.pointId)]
   const rows = times.map((ts) => [
     formatCsvTime(ts),
@@ -384,6 +567,7 @@ async function runQuery(): Promise<void> {
   }
   try {
     result.value = await realtimeApi.query(query)
+    hiddenPointIds.value = []
     await nextTick()
     renderChart()
   } catch (error) {
@@ -398,11 +582,40 @@ function renderChart(): void {
     return
   }
   chart ??= echarts.init(chartEl.value)
-  if (result.value == null || result.value.series.length === 0) {
+  if (result.value == null || visibleSeries.value.length === 0) {
     chart.clear()
     return
   }
-  chart.setOption(buildChartOption(result.value, pointNames.value), true)
+  chart.setOption(
+    buildChartOption(
+      { resolution: result.value.resolution, series: visibleSeries.value },
+      pointNames.value,
+    ),
+    true,
+  )
+}
+
+function onRowClick(row: SeriesStat): void {
+  toggleSeries(row.pointId)
+}
+
+/** 切换单条曲线的显示状态，表格与曲线共用同一份可见集合。 */
+function toggleSeries(pointId: string): void {
+  hiddenPointIds.value = hiddenPointIds.value.includes(pointId)
+    ? hiddenPointIds.value.filter((id) => id !== pointId)
+    : [...hiddenPointIds.value, pointId]
+  void nextTick(() => renderChart())
+}
+
+function rowClassName({ row }: { row: SeriesStat }): string {
+  return row.hidden ? 'row-hidden' : ''
+}
+
+function formatStat(value: number | null): string {
+  if (value == null) {
+    return '—'
+  }
+  return (Math.round(value * 100) / 100).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
 }
 
 function resizeChart(): void {
@@ -484,6 +697,19 @@ function toMessage(error: unknown): string {
 
 .chart-body .chart {
   height: 480px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.bad-count {
+  color: var(--bms-danger);
+  font-variant-numeric: tabular-nums;
+}
+
+:deep(.row-hidden) {
+  opacity: 0.5;
 }
 
 @media (max-width: 1080px) {

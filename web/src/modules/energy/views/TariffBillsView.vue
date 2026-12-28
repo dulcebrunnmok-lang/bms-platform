@@ -11,16 +11,57 @@
       </div>
     </header>
 
+    <ul class="stat-grid">
+      <li class="stat-card">
+        <div class="stat-label">费率记录</div>
+        <div class="stat-value">{{ tariffs.length }}<span class="stat-unit">条</span></div>
+        <p class="stat-note">覆盖 {{ coveredTypeCount }} / {{ ENERGY_TYPES.length }} 种能源</p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">当月计费表</div>
+        <div class="stat-value">{{ billRows.length }}<span class="stat-unit">块</span></div>
+        <p class="stat-note">
+          {{ month }}
+          <template v-if="billEnergy !== ''">· 筛选后 {{ filteredBillRows.length }} 块</template>
+        </p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">当月账单金额</div>
+        <div class="stat-value">
+          {{ formatMoney(totalAmount) }}<span class="stat-unit">元</span>
+        </div>
+        <p class="stat-note">缺失费率的表不计入金额合计</p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">缺失费率</div>
+        <div class="stat-value">{{ missingCount }}<span class="stat-unit">块</span></div>
+        <p class="stat-note">
+          {{ missingCount > 0 ? '补齐费率后重新查询账单' : '全部计费表已匹配当月费率' }}
+        </p>
+      </li>
+    </ul>
+
     <div class="tariff-grid">
       <section class="panel">
         <header class="panel-head">
           <h3 class="panel-title">费率配置</h3>
-          <span class="panel-hint">{{ tariffs.length }} 条</span>
+          <div class="panel-toolbar">
+            <el-select v-model="tariffEnergy" size="small" style="width: 110px">
+              <el-option label="全部能源" value="" />
+              <el-option
+                v-for="item in ENERGY_TYPES"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+            <span class="panel-hint">{{ filteredTariffs.length }} 条</span>
+          </div>
         </header>
         <div class="panel-body">
           <el-table
             v-loading="loading"
-            :data="tariffs"
+            :data="filteredTariffs"
             size="small"
             border
             empty-text="尚未配置费率"
@@ -54,9 +95,19 @@
       <section class="panel">
         <header class="panel-head">
           <h3 class="panel-title">月度账单</h3>
-          <span class="panel-hint">
-            {{ bill == null ? '选择月份后查询' : `${bill.rows.length} 块计费表` }}
-          </span>
+          <div class="panel-toolbar">
+            <span class="panel-hint">
+              {{ bill == null ? '选择月份后查询' : `${filteredBillRows.length} 块计费表` }}
+            </span>
+            <el-button
+              link
+              type="primary"
+              :disabled="filteredBillRows.length === 0"
+              @click="exportBill"
+            >
+              导出账单
+            </el-button>
+          </div>
         </header>
         <div class="panel-body bill-body">
           <div class="filter-bar">
@@ -68,6 +119,16 @@
               :clearable="false"
               style="width: 140px"
             />
+            <span class="filter-item">能源</span>
+            <el-select v-model="billEnergy" style="width: 110px">
+              <el-option label="全部能源" value="" />
+              <el-option
+                v-for="item in ENERGY_TYPES"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
             <el-button type="primary" :loading="billLoading" @click="loadBill">查询</el-button>
           </div>
 
@@ -86,12 +147,17 @@
             show-icon
           />
 
+          <el-empty
+            v-if="bill == null && !billLoading"
+            :image-size="72"
+            description="选择月份后点击“查询”查看月度账单"
+          />
           <el-table
             v-loading="billLoading"
-            :data="bill?.rows ?? []"
+            :data="filteredBillRows"
             size="small"
             border
-            empty-text="当月没有计费表"
+            :empty-text="bill == null ? '尚未查询账单' : '当前筛选下没有计费表'"
           >
             <el-table-column prop="code" label="表编号" width="140" />
             <el-table-column prop="name" label="名称" min-width="160" />
@@ -115,12 +181,11 @@
             </el-table-column>
           </el-table>
 
-          <div v-if="bill != null && bill.totals.length > 0" class="totals">
-            <span v-for="total in bill.totals" :key="total.energyType" class="total-item">
+          <div v-if="filteredTotals.length > 0" class="totals">
+            <span v-for="total in filteredTotals" :key="total.energyType" class="total-item">
               <span class="total-label">{{ energyLabel(total.energyType) }}合计</span>
               <span class="total-value">
-                {{ formatMoney(total.usage) }} {{ total.unit }} ·
-                {{ formatMoney(total.amount) }} 元
+                {{ formatMoney(total.usage) }} {{ total.unit }} · {{ formatMoney(total.amount) }} 元
               </span>
             </span>
           </div>
@@ -168,7 +233,13 @@
           <el-input v-model.trim="draft.note" placeholder="如 2026 年居民电价" />
         </el-form-item>
       </el-form>
-      <el-alert v-if="dialogError != null" :title="dialogError" type="error" :closable="false" show-icon />
+      <el-alert
+        v-if="dialogError != null"
+        :title="dialogError"
+        type="error"
+        :closable="false"
+        show-icon
+      />
       <template #footer>
         <el-button @click="dialog = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="submitTariff">保存</el-button>
@@ -184,8 +255,11 @@ import { ElMessage } from 'element-plus'
 import {
   energyApi,
   type EnergyBill,
+  type EnergyBillRow,
+  type EnergyBillTotal,
   type EnergyTariff,
   type EnergyTariffDraft,
+  type EnergyType,
 } from '@/api/energy'
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -217,6 +291,10 @@ const tariffs = ref<EnergyTariff[]>([])
 
 const bill = ref<EnergyBill | null>(null)
 
+const tariffEnergy = ref<EnergyType | ''>('')
+
+const billEnergy = ref<EnergyType | ''>('')
+
 const month = ref(currentMonth())
 
 const dialog = ref(false)
@@ -224,6 +302,35 @@ const dialog = ref(false)
 const editing = ref<EnergyTariff | null>(null)
 
 const draft = ref<EnergyTariffDraft>(emptyDraft())
+
+const filteredTariffs = computed<EnergyTariff[]>(() =>
+  tariffEnergy.value === ''
+    ? tariffs.value
+    : tariffs.value.filter((item) => item.energyType === tariffEnergy.value),
+)
+
+const billRows = computed<EnergyBillRow[]>(() => bill.value?.rows ?? [])
+
+const filteredBillRows = computed<EnergyBillRow[]>(() =>
+  billEnergy.value === ''
+    ? billRows.value
+    : billRows.value.filter((item) => item.energyType === billEnergy.value),
+)
+
+const filteredTotals = computed<EnergyBillTotal[]>(() => {
+  const totals = bill.value?.totals ?? []
+  return billEnergy.value === ''
+    ? totals
+    : totals.filter((item) => item.energyType === billEnergy.value)
+})
+
+const coveredTypeCount = computed(() => new Set(tariffs.value.map((item) => item.energyType)).size)
+
+const missingCount = computed(() => bill.value?.missingTariffMeters.length ?? 0)
+
+const totalAmount = computed(() =>
+  filteredBillRows.value.reduce((sum, row) => sum + (row.amount ?? 0), 0),
+)
 
 onMounted(() => {
   void refreshAll()
@@ -308,6 +415,33 @@ async function submitTariff(): Promise<void> {
   }
 }
 
+/** 导出当前筛选下的账单明细，金额保留两位小数便于财务核对。 */
+function exportBill(): void {
+  if (filteredBillRows.value.length === 0) {
+    return
+  }
+  const header = ['表编号', '名称', '能源', '用量单位', '用量', '单价', '金额（元）']
+  const rows = filteredBillRows.value.map((row) => [
+    row.code,
+    row.name,
+    energyLabel(row.energyType),
+    row.unit,
+    row.usage.toFixed(2),
+    row.price == null ? '' : row.price.toFixed(4),
+    row.amount == null ? '' : row.amount.toFixed(2),
+  ])
+  const csv = [header, ...rows]
+    .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(','))
+    .join('\r\n')
+  const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `bill-${month.value}${billEnergy.value === '' ? '' : `-${billEnergy.value}`}.csv`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 function emptyDraft(): EnergyTariffDraft {
   return {
     energyType: 'ELEC',
@@ -378,7 +512,7 @@ function toMessage(error: unknown): string {
   gap: 16px;
   padding: 8px 12px;
   border-radius: 8px;
-  background: var(--bms-bg-subtle);
+  background: var(--bms-bg-muted);
 }
 
 .total-item {

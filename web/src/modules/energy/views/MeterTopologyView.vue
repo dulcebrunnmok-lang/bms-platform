@@ -11,6 +11,31 @@
       </div>
     </header>
 
+    <ul class="stat-grid">
+      <li class="stat-card">
+        <div class="stat-label">计量表总数</div>
+        <div class="stat-value">{{ meters.length }}<span class="stat-unit">块</span></div>
+        <p class="stat-note">物理 {{ physicalCount }} · 虚拟 {{ virtualCount }}</p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">计费表</div>
+        <div class="stat-value">{{ billingCount }}<span class="stat-unit">块</span></div>
+        <p class="stat-note">计费表按当月日结算用量生成账单</p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">本页用量合计</div>
+        <div class="stat-value">
+          {{ formatValue(pageUsage) }}<span class="stat-unit">{{ selectedMeter?.unit ?? '' }}</span>
+        </div>
+        <p class="stat-note">共 {{ settlements.length }} 天记录 · 修正 {{ adjustedCount }} 条</p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">质量待关注</div>
+        <div class="stat-value">{{ attentionCount }}<span class="stat-unit">天</span></div>
+        <p class="stat-note">估算 {{ estimatedCount }} · 不完整 {{ incompleteCount }}</p>
+      </li>
+    </ul>
+
     <div class="topology-grid">
       <aside class="panel tree-panel">
         <header class="panel-head">
@@ -18,9 +43,10 @@
           <span class="panel-hint">{{ meters.length }} 块表</span>
         </header>
         <div class="panel-body tree-body">
-          <ul v-if="tree.length > 0" class="meter-tree">
+          <el-input v-model.trim="keyword" placeholder="搜索表名称或编号" clearable size="small" />
+          <ul v-if="filteredTree.length > 0" class="meter-tree">
             <MeterTreeNode
-              v-for="node in tree"
+              v-for="node in filteredTree"
               :key="node.meter.id"
               :node="node"
               :selected-id="selectedMeterId"
@@ -28,7 +54,59 @@
               @select="selectMeter"
             />
           </ul>
+          <p v-else-if="keyword !== ''" class="empty">没有匹配“{{ keyword }}”的计量表</p>
           <p v-else class="empty">暂无计量表</p>
+
+          <dl v-if="selectedMeter != null" class="meter-meta">
+            <div class="meta-row">
+              <dt>编号</dt>
+              <dd class="mono">{{ selectedMeter.code }}</dd>
+            </div>
+            <div class="meta-row">
+              <dt>类型</dt>
+              <dd>
+                {{
+                  selectedMeter.meterKind === 'VIRTUAL' ? '虚拟表（公式）' : '物理表（绑定点位）'
+                }}
+              </dd>
+            </div>
+            <div class="meta-row">
+              <dt>能源</dt>
+              <dd>{{ energyLabel(selectedMeter.energyType) }} · {{ selectedMeter.unit }}</dd>
+            </div>
+            <div class="meta-row">
+              <dt>分项</dt>
+              <dd>{{ categoryName(selectedMeter.categoryCode) }}</dd>
+            </div>
+            <div class="meta-row">
+              <dt>上级表</dt>
+              <dd>{{ parentName(selectedMeter.parentId) }}</dd>
+            </div>
+            <div class="meta-row">
+              <dt>计费 / 损耗阈值</dt>
+              <dd>
+                {{ selectedMeter.isBilling ? '计入账单' : '不计费' }} ·
+                {{
+                  selectedMeter.lossThresholdPct == null
+                    ? '未设阈值'
+                    : `${selectedMeter.lossThresholdPct}%`
+                }}
+              </dd>
+            </div>
+            <div class="meta-row">
+              <dt>状态</dt>
+              <dd>
+                <el-tag
+                  :type="selectedMeter.enabled ? 'success' : 'info'"
+                  size="small"
+                  effect="plain"
+                >
+                  {{ selectedMeter.enabled ? '启用' : '停用' }}
+                </el-tag>
+                <span class="mono meta-version">v{{ selectedMeter.version }}</span>
+              </dd>
+            </div>
+          </dl>
         </div>
       </aside>
 
@@ -64,22 +142,20 @@
               style="width: 150px"
             />
             <span class="filter-item">质量</span>
-            <el-select v-model="qualityFilter" style="width: 130px">
+            <el-select v-model="qualityFilter" style="width: 130px" @change="searchSettlements">
               <el-option label="全部" value="" />
               <el-option label="完整" value="COMPLETE" />
               <el-option label="估算" value="ESTIMATED" />
               <el-option label="人工" value="MANUAL" />
               <el-option label="不完整" value="INCOMPLETE" />
             </el-select>
-            <el-button type="primary" :loading="loading" @click="loadSettlements()">查询</el-button>
-            <el-button
-              v-if="canWrite && selectedMeter != null"
-              @click="openEditMeter"
-            >
+            <el-button type="primary" :loading="loading" @click="searchSettlements">查询</el-button>
+            <el-button v-if="canWrite && selectedMeter != null" @click="openEditMeter">
               编辑表
             </el-button>
             <el-button v-if="canWrite && selectedMeter != null" @click="openRatios">倍率</el-button>
             <el-button
+              v-if="canRecalc"
               :loading="recalculating"
               :disabled="selectedMeter == null"
               @click="recalculate"
@@ -143,15 +219,25 @@
                 <span v-else class="empty-inline">—</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="90" fixed="right">
+            <el-table-column v-if="canAdjust" label="操作" width="90" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" @click="openAdjust(row)">修正</el-button>
               </template>
             </el-table-column>
           </el-table>
-          <p v-if="total > settlements.length" class="panel-hint">
-            共 {{ total }} 条，仅显示前 {{ settlements.length }} 条
-          </p>
+          <el-pagination
+            v-if="total > 0"
+            v-model:current-page="page"
+            v-model:page-size="pageSize"
+            class="settle-pager"
+            :total="total"
+            :page-sizes="[20, 50, 100]"
+            layout="total, sizes, prev, pager, next"
+            small
+            background
+            @current-change="loadSettlements()"
+            @size-change="onPageSizeChange"
+          />
         </div>
       </section>
     </div>
@@ -315,13 +401,28 @@
       </el-table>
       <el-form label-width="96px" class="ratio-form">
         <el-form-item label="CT 变比">
-          <el-input-number v-model="ratioDraft.ctRatio" :min="0" :precision="2" style="width: 100%" />
+          <el-input-number
+            v-model="ratioDraft.ctRatio"
+            :min="0"
+            :precision="2"
+            style="width: 100%"
+          />
         </el-form-item>
         <el-form-item label="PT 变比">
-          <el-input-number v-model="ratioDraft.ptRatio" :min="0" :precision="2" style="width: 100%" />
+          <el-input-number
+            v-model="ratioDraft.ptRatio"
+            :min="0"
+            :precision="2"
+            style="width: 100%"
+          />
         </el-form-item>
         <el-form-item label="倍率" required>
-          <el-input-number v-model="ratioDraft.multiplier" :min="0" :precision="4" style="width: 100%" />
+          <el-input-number
+            v-model="ratioDraft.multiplier"
+            :min="0"
+            :precision="4"
+            style="width: 100%"
+          />
         </el-form-item>
         <el-form-item label="生效时间" required>
           <el-date-picker
@@ -336,7 +437,13 @@
           <el-input v-model.trim="ratioDraft.reason" placeholder="如 CT 更换为 75/5" />
         </el-form-item>
       </el-form>
-      <el-alert v-if="ratioError != null" :title="ratioError" type="error" :closable="false" show-icon />
+      <el-alert
+        v-if="ratioError != null"
+        :title="ratioError"
+        type="error"
+        :closable="false"
+        show-icon
+      />
       <template #footer>
         <el-button @click="ratioDialog = false">关闭</el-button>
         <el-button type="primary" :loading="ratioSaving" @click="submitRatio">新增倍率</el-button>
@@ -381,6 +488,8 @@ const tree = ref<EnergyMeterNode[]>([])
 
 const selectedMeterId = ref<string | null>(null)
 
+const keyword = ref('')
+
 const fromDate = ref(defaultFrom())
 
 const toDate = ref(today())
@@ -390,6 +499,10 @@ const qualityFilter = ref('')
 const settlements = ref<EnergySettlement[]>([])
 
 const total = ref(0)
+
+const page = ref(1)
+
+const pageSize = ref(50)
 
 const loading = ref(false)
 
@@ -408,6 +521,10 @@ const adjustReason = ref('')
 const adjustError = ref<string | null>(null)
 
 const canWrite = computed(() => auth.hasPermission('nrg:meter:write'))
+
+const canAdjust = computed(() => auth.hasPermission('nrg:settlement:adjust'))
+
+const canRecalc = computed(() => auth.hasPermission('nrg:summary:recalc'))
 
 const recalculating = ref(false)
 
@@ -449,6 +566,49 @@ const selectedMeter = computed<EnergyMeter | null>(() => {
   return found ?? null
 })
 
+/** 拓扑检索：命中节点保留，并保留其命中子节点所在的父级链路。 */
+const filteredTree = computed<EnergyMeterNode[]>(() => filterNodes(tree.value, keyword.value))
+
+const physicalCount = computed(
+  () => meters.value.filter((meter) => meter.meterKind === 'PHYSICAL').length,
+)
+
+const virtualCount = computed(() => meters.value.length - physicalCount.value)
+
+const billingCount = computed(() => meters.value.filter((meter) => meter.isBilling).length)
+
+const pageUsage = computed(() =>
+  round(settlements.value.reduce((sum, item) => sum + item.usage, 0)),
+)
+
+const adjustedCount = computed(() => settlements.value.filter((item) => item.adjusted).length)
+
+const estimatedCount = computed(
+  () => settlements.value.filter((item) => item.quality === 'ESTIMATED').length,
+)
+
+const incompleteCount = computed(
+  () => settlements.value.filter((item) => item.quality === 'INCOMPLETE').length,
+)
+
+const attentionCount = computed(() => estimatedCount.value + incompleteCount.value)
+
+function filterNodes(nodes: EnergyMeterNode[], text: string): EnergyMeterNode[] {
+  const needle = text.trim().toLowerCase()
+  if (needle === '') {
+    return nodes
+  }
+  const result: EnergyMeterNode[] = []
+  for (const node of nodes) {
+    const children = filterNodes(node.children, needle)
+    const hit = `${node.meter.name} ${node.meter.code}`.toLowerCase().includes(needle)
+    if (hit || children.length > 0) {
+      result.push({ meter: node.meter, children: hit ? node.children : children })
+    }
+  }
+  return result
+}
+
 onMounted(() => {
   void loadTree()
   void loadCategories()
@@ -460,6 +620,9 @@ watch(
     tree.value = []
     settlements.value = []
     selectedMeterId.value = null
+    keyword.value = ''
+    page.value = 1
+    successMessage.value = null
     void loadTree()
   },
 )
@@ -495,6 +658,7 @@ async function selectMeter(id: string): Promise<void> {
   }
   selectedMeterId.value = id
   successMessage.value = null
+  page.value = 1
   await loadSettlements()
 }
 
@@ -502,7 +666,7 @@ async function loadSettlements(): Promise<void> {
   loading.value = true
   errorMessage.value = null
   try {
-    const page = await energyApi.settlements({
+    const result = await energyApi.settlements({
       meterId: selectedMeterId.value ?? undefined,
       from: fromDate.value,
       to: toDate.value,
@@ -510,15 +674,27 @@ async function loadSettlements(): Promise<void> {
         qualityFilter.value === ''
           ? undefined
           : (qualityFilter.value as EnergySettlement['quality']),
-      size: 50,
+      page: page.value,
+      size: pageSize.value,
     })
-    settlements.value = page.items
-    total.value = page.total
+    settlements.value = result.items
+    total.value = result.total
   } catch (error) {
     errorMessage.value = toMessage(error)
   } finally {
     loading.value = false
   }
+}
+
+function onPageSizeChange(): void {
+  page.value = 1
+  void loadSettlements()
+}
+
+/** 筛选条件变化后从第一页重新查询。 */
+function searchSettlements(): void {
+  page.value = 1
+  void loadSettlements()
 }
 
 function openAdjust(item: EnergySettlement): void {
@@ -796,8 +972,30 @@ function isoOffsetNow(): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
 }
 
+function energyLabel(energyType: string): string {
+  return ENERGY_TYPES.find((item) => item.value === energyType)?.label ?? energyType
+}
+
+function categoryName(code: string | null | undefined): string {
+  if (code == null || code === '') {
+    return '未设置分项'
+  }
+  return categories.value.find((item) => item.code === code)?.name ?? code
+}
+
+function parentName(parentId: string | null | undefined): string {
+  if (parentId == null || parentId === '') {
+    return '顶层表'
+  }
+  return meters.value.find((meter) => meter.id === parentId)?.name ?? parentId
+}
+
+function round(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
 function formatValue(value: number): string {
-  return (Math.round(value * 100) / 100).toString()
+  return round(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
 }
 
 function formatRatio(value: number): string {
@@ -839,8 +1037,44 @@ function localDate(date: Date): string {
 }
 
 .tree-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   max-height: 640px;
   overflow: auto;
+}
+
+.meter-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--bms-border);
+}
+
+.meta-row {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.meta-row dt {
+  flex: 0 0 92px;
+  color: var(--bms-text-secondary);
+}
+
+.meta-row dd {
+  margin: 0;
+  word-break: break-all;
+}
+
+.meta-version {
+  margin-left: 8px;
+}
+
+.settle-pager {
+  justify-content: flex-end;
 }
 
 .meter-tree {
