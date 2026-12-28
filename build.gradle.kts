@@ -18,6 +18,14 @@ subprojects {
             if (requested.group == "io.netty") {
                 useVersion("4.1.137.Final")
             }
+            // Gradle 8.10 内置的 junit-platform-launcher 与 JUnit 5.13 不兼容
+            // （报 OutputDirectoryProvider not available），固定到 5.11.x 版本线。
+            if (requested.group == "org.junit.jupiter") {
+                useVersion("5.11.4")
+            }
+            if (requested.group == "org.junit.platform") {
+                useVersion("1.11.4")
+            }
         }
     }
 
