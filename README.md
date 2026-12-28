@@ -2,6 +2,9 @@
 
 ## 快速开始
 
+> 整目录复制到新电脑、想一句话让 Trae 跑起来：直接看 [START-HERE.md](START-HERE.md)，
+> 执行 `powershell -ExecutionPolicy Bypass -File deploy/scripts/dev-up.ps1` 即可。
+
 ### 首次准备（新电脑 / 新环境）
 
 ```powershell
