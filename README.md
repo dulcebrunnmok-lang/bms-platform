@@ -76,6 +76,7 @@ npm run dev
 | [energy-calculation.md](docs/energy-calculation.md) | 能耗计算规则与分项计量口径 |
 | [dev-conventions.md](docs/dev-conventions.md) | 工程与编码规范 |
 | [tasks/phase1-tasks.md](docs/tasks/phase1-tasks.md) | 一期任务拆分，每个任务卡可独立交付 |
+| [docs/handoff/](docs/handoff/) | 交接记录：进度、关键决策、下一步建议（换账号/换人先读最新的那份） |
 
 ## 开发方式
 
