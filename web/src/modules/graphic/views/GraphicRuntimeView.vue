@@ -12,6 +12,9 @@
         <el-tag v-if="publishedVersion > 0" size="small" type="success">
           v{{ publishedVersion }}
         </el-tag>
+        <el-tag v-else size="small" type="info">未发布</el-tag>
+        <span v-if="updatedText !== ''" class="hint">更新于 {{ updatedText }}</span>
+        <span v-if="isFullscreen" class="hint">按 Esc 退出全屏</span>
       </div>
       <div class="toolbar">
         <el-select
@@ -64,7 +67,12 @@
       show-icon
     />
 
-    <div ref="canvasHost" v-loading="loading" element-loading-text="画面加载中…" class="canvas-panel">
+    <div
+      ref="canvasHost"
+      v-loading="loading"
+      element-loading-text="画面加载中…"
+      class="canvas-panel"
+    >
       <GraphicCanvas
         v-if="content != null && bound.length > 0"
         :content="content"
@@ -157,9 +165,16 @@ const graphicId = computed(() => String(route.params.id ?? ''))
 
 const isTemplate = computed(() => graphic.value?.kind === 'EQUIP_TEMPLATE')
 
-const displayError = computed(
-  () => detailError.value ?? controlError.value ?? errorMessage.value,
-)
+const updatedText = computed(() => {
+  const value = graphic.value?.updatedAt
+  if (value == null || value === '') {
+    return ''
+  }
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('zh-CN', { hour12: false })
+})
+
+const displayError = computed(() => detailError.value ?? controlError.value ?? errorMessage.value)
 
 /** 控制组件需要点位名称、单位与当前值；点击时按 pointId 拉取元数据。 */
 const controlPoint = computed<ControlPointInfo | null>(() => {
@@ -226,6 +241,11 @@ async function init(): Promise<void> {
     graphic.value = await graphicApi.get(graphicId.value)
   } catch (error) {
     detailError.value = toMessage(error)
+    return
+  }
+  // 楼层平面图有自己的编辑/预览页，运行态直接跳转，避免渲染成空白画布。
+  if (graphic.value.kind === 'FLOOR_PLAN') {
+    await router.replace({ name: 'graphic-floor-plan', params: { id: graphicId.value } })
     return
   }
   if (graphic.value.kind === 'EQUIP_TEMPLATE') {

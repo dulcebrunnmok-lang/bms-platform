@@ -10,7 +10,16 @@
             <el-tag v-if="publishedVersion > 0" size="small" type="success" effect="plain">
               已发布 v{{ publishedVersion }}
             </el-tag>
+            <el-tag v-else size="small" type="info" effect="plain">未发布</el-tag>
             <el-tag v-if="dirty" size="small" type="warning" effect="plain">未保存</el-tag>
+            <el-tag
+              v-else-if="publishedVersion > 0 && draftChanged"
+              size="small"
+              type="primary"
+              effect="plain"
+            >
+              草稿待发布
+            </el-tag>
             <span class="hint">画布 {{ content.width }} × {{ content.height }}</span>
             <span v-if="meta.kind === 'EQUIP_TEMPLATE' && meta.equipType !== ''" class="hint">
               设备类型 {{ meta.equipType }}
@@ -32,6 +41,9 @@
         <el-button :disabled="!hasContent" @click="previewVisible = true">
           <span class="btn-label"><ToolIcon name="preview" />预览</span>
         </el-button>
+        <el-button title="快捷键说明" @click="shortcutsVisible = true">
+          <span class="btn-label"><ToolIcon name="keyboard" />快捷键</span>
+        </el-button>
         <el-button
           type="primary"
           :loading="publishing"
@@ -50,13 +62,7 @@
       :closable="false"
       show-icon
     />
-    <el-alert
-      v-if="notice != null"
-      :title="notice"
-      type="success"
-      :closable="false"
-      show-icon
-    />
+    <el-alert v-if="notice != null" :title="notice" type="success" :closable="false" show-icon />
 
     <el-skeleton v-if="loading" class="editor-loading" :rows="10" animated />
 
@@ -116,25 +122,61 @@
           </div>
           <span class="divider" />
           <div class="tool-group">
-            <button type="button" class="icon-button" title="置于顶层" :disabled="selectedIds.length === 0" @click="editor.reorder('front')">
+            <button
+              type="button"
+              class="icon-button"
+              title="置于顶层"
+              :disabled="selectedIds.length === 0"
+              @click="editor.reorder('front')"
+            >
               <ToolIcon name="front" />
             </button>
-            <button type="button" class="icon-button" title="上移一层" :disabled="selectedIds.length === 0" @click="editor.reorder('forward')">
+            <button
+              type="button"
+              class="icon-button"
+              title="上移一层"
+              :disabled="selectedIds.length === 0"
+              @click="editor.reorder('forward')"
+            >
               <ToolIcon name="forward" />
             </button>
-            <button type="button" class="icon-button" title="下移一层" :disabled="selectedIds.length === 0" @click="editor.reorder('backward')">
+            <button
+              type="button"
+              class="icon-button"
+              title="下移一层"
+              :disabled="selectedIds.length === 0"
+              @click="editor.reorder('backward')"
+            >
               <ToolIcon name="backward" />
             </button>
-            <button type="button" class="icon-button" title="置于底层" :disabled="selectedIds.length === 0" @click="editor.reorder('back')">
+            <button
+              type="button"
+              class="icon-button"
+              title="置于底层"
+              :disabled="selectedIds.length === 0"
+              @click="editor.reorder('back')"
+            >
               <ToolIcon name="back" />
             </button>
           </div>
           <span class="divider" />
           <div class="tool-group">
-            <button type="button" class="icon-button" title="复制 (Ctrl+D)" :disabled="selectedIds.length === 0" @click="editor.duplicateSelected()">
+            <button
+              type="button"
+              class="icon-button"
+              title="复制 (Ctrl+D)"
+              :disabled="selectedIds.length === 0"
+              @click="editor.duplicateSelected()"
+            >
               <ToolIcon name="copy" />
             </button>
-            <button type="button" class="icon-button danger" title="删除 (Delete)" :disabled="selectedIds.length === 0" @click="editor.removeSelected()">
+            <button
+              type="button"
+              class="icon-button danger"
+              title="删除 (Delete)"
+              :disabled="selectedIds.length === 0"
+              @click="editor.removeSelected()"
+            >
               <ToolIcon name="trash" />
             </button>
           </div>
@@ -233,12 +275,26 @@
         <el-button @click="previewVisible = false">关闭</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="shortcutsVisible" title="快捷键" width="440px">
+      <p class="shortcut-hint">在画布上操作时生效；输入框内不拦截快捷键（保存除外）。</p>
+      <ul class="shortcut-list">
+        <li v-for="item in SHORTCUTS" :key="item.keys">
+          <span class="shortcut-keys">{{ item.keys }}</span>
+          <span class="shortcut-desc">{{ item.label }}</span>
+        </li>
+      </ul>
+      <template #footer>
+        <el-button type="primary" @click="shortcutsVisible = false">知道了</el-button>
+      </template>
+    </el-dialog>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, RouterLink, useRoute } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
 
 import { assetApi, type Point } from '@/api/assets'
 import { graphicApi, type Graphic, type GraphicKind, type GraphicUpsert } from '@/api/graphics'
@@ -278,6 +334,17 @@ const ALIGN_BUTTONS: { mode: AlignMode; label: string; icon: string }[] = [
 
 const ELEMENT_TYPES: ElementType[] = ['TEXT', 'RECT', 'LINE', 'IMAGE']
 
+const SHORTCUTS: { keys: string; label: string }[] = [
+  { keys: 'Ctrl + S', label: '保存草稿' },
+  { keys: 'Ctrl + Z / Ctrl + Shift + Z', label: '撤销 / 重做' },
+  { keys: 'Ctrl + D', label: '复制选中图元' },
+  { keys: 'Ctrl + A', label: '全选图元' },
+  { keys: 'Ctrl + G / Ctrl + Shift + G', label: '分组 / 取消分组' },
+  { keys: 'Delete', label: '删除选中图元' },
+  { keys: '方向键 / Shift + 方向键', label: '微调 1px / 10px' },
+  { keys: 'Esc', label: '取消选择并关闭预览' },
+]
+
 const route = useRoute()
 
 const auth = useAuthStore()
@@ -313,6 +380,11 @@ const saving = ref(false)
 const publishing = ref(false)
 
 const previewVisible = ref(false)
+
+const shortcutsVisible = ref(false)
+
+/** 已保存但未发布的草稿：发布后运行态才会生效，页头需要明确提示。 */
+const draftChanged = ref(false)
 
 const errorMessage = ref<string | null>(null)
 
@@ -361,11 +433,20 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
-onBeforeRouteLeave(() => {
+onBeforeRouteLeave(async () => {
   if (!dirty.value) {
     return true
   }
-  return window.confirm('画面还有未保存的修改，确定离开吗？')
+  try {
+    await ElMessageBox.confirm('画面还有未保存的修改，离开后本次修改将丢失。', '离开编辑器', {
+      type: 'warning',
+      confirmButtonText: '放弃修改并离开',
+      cancelButtonText: '继续编辑',
+    })
+    return true
+  } catch {
+    return false
+  }
 })
 
 watch(
@@ -384,6 +465,8 @@ async function init(): Promise<void> {
   errorMessage.value = null
   notice.value = null
   previewVisible.value = false
+  shortcutsVisible.value = false
+  draftChanged.value = false
   graphic.value = null
   if (graphicId.value === '') {
     errorMessage.value = '缺少画面 ID'
@@ -478,9 +561,7 @@ function addSymbol(code: string, x: number, y: number): void {
   const symbol = prepared.value[code]
   const width = 100
   const height =
-    symbol == null || symbol.width <= 0
-      ? 100
-      : Math.round((width * symbol.height) / symbol.width)
+    symbol == null || symbol.width <= 0 ? 100 : Math.round((width * symbol.height) / symbol.width)
   editor.addSymbol(code, {
     x: Math.round(x - width / 2),
     y: Math.round(y - height / 2),
@@ -594,6 +675,7 @@ async function save(silent = false): Promise<boolean> {
     const saved = await graphicApi.update(graphicId.value, buildPayload())
     graphic.value = saved
     editor.markSaved()
+    draftChanged.value = true
     if (!silent) {
       notice.value = '草稿已保存'
     }
@@ -610,6 +692,15 @@ async function publish(): Promise<void> {
   if (publishing.value) {
     return
   }
+  try {
+    await ElMessageBox.confirm(
+      `发布后运行态立即使用当前草稿（v${publishedVersion.value + 1}），确认发布「${meta.name}」？`,
+      '发布画面',
+      { type: 'info', confirmButtonText: '发布', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
   if (!(await save(true))) {
     return
   }
@@ -619,6 +710,7 @@ async function publish(): Promise<void> {
   try {
     const published = await graphicApi.publish(graphicId.value)
     graphic.value = published
+    draftChanged.value = false
     notice.value = `已发布「${published.name}」v${published.publishedVersion}`
   } catch (error) {
     errorMessage.value = toMessage(error)
@@ -929,6 +1021,42 @@ function toMessage(error: unknown): string {
   color: var(--bms-primary);
   font-size: 13px;
   text-decoration: none;
+}
+
+.shortcut-hint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--bms-text-secondary);
+}
+
+.shortcut-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shortcut-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.shortcut-keys {
+  flex: 0 0 214px;
+  padding: 2px 8px;
+  border: 1px solid var(--bms-border);
+  border-radius: var(--bms-radius-sm);
+  background: var(--bms-bg-muted);
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 11px;
+}
+
+.shortcut-desc {
+  color: var(--bms-text-secondary);
 }
 
 @media (max-width: 1280px) {

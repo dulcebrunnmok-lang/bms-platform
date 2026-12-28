@@ -10,7 +10,17 @@
         <el-tag v-if="publishedVersion > 0" size="small" type="success">
           已发布 v{{ publishedVersion }}
         </el-tag>
+        <el-tag v-else size="small" type="info">未发布</el-tag>
         <el-tag v-if="dirty && mode === 'edit'" size="small" type="warning">未保存</el-tag>
+        <el-tag v-else-if="publishedVersion > 0 && draftChanged" size="small" type="primary">
+          草稿待发布
+        </el-tag>
+        <div class="head-meta">
+          <span class="hint">区域 {{ model.polygons.length }}</span>
+          <span class="hint">标记 {{ model.markers.length }}</span>
+          <span class="hint">热力绑定 {{ boundZoneCount }}</span>
+          <span class="hint">画布 {{ model.width }} × {{ model.height }}</span>
+        </div>
       </div>
       <div class="toolbar">
         <div v-if="canWrite" class="mode-switch">
@@ -48,13 +58,7 @@
       :closable="false"
       show-icon
     />
-    <el-alert
-      v-if="notice != null"
-      :title="notice"
-      type="success"
-      :closable="false"
-      show-icon
-    />
+    <el-alert v-if="notice != null" :title="notice" type="success" :closable="false" show-icon />
 
     <div
       v-if="loading"
@@ -106,6 +110,9 @@
               </el-button>
               <el-button size="small" @click="cancelPolygon">取消</el-button>
             </template>
+            <span v-if="model.imageFileId == null" class="hint">
+              尚未上传底图，可直接绘制区域或先上传平面图
+            </span>
             <span class="divider" />
             <el-button size="small" :loading="saving" @click="save()">
               {{ saving ? '保存中…' : '保存草稿' }}
@@ -165,61 +172,71 @@
               <h3 class="panel-title">区域属性</h3>
             </div>
             <div class="panel-body prop-form">
-              <label class="prop-row">
+              <div class="prop-row">
                 <span>名称</span>
-                <input
-                  class="prop-input"
-                  type="text"
-                  :value="selectedPolygon.name"
-                  @change="onPolygonName"
+                <el-input
+                  :model-value="selectedPolygon.name"
+                  maxlength="64"
+                  placeholder="区域名称"
+                  @update:model-value="onPolygonName"
                 />
-              </label>
-              <label class="prop-row">
-                <span>温度点位</span>
-                <select
-                  class="prop-input"
-                  :value="selectedPolygon.pointId ?? ''"
-                  @change="onPolygonPoint"
-                >
-                  <option value="">不绑定</option>
-                  <option v-for="point in points" :key="point.id" :value="point.id">
-                    {{ point.code }} · {{ point.name }}
-                  </option>
-                </select>
-              </label>
-              <div class="prop-pair">
-                <label class="prop-row">
-                  <span>下限</span>
-                  <input
-                    class="prop-input"
-                    type="number"
-                    :value="selectedPolygon.min"
-                    @change="onPolygonMin"
-                  />
-                </label>
-                <label class="prop-row">
-                  <span>上限</span>
-                  <input
-                    class="prop-input"
-                    type="number"
-                    :value="selectedPolygon.max"
-                    @change="onPolygonMax"
-                  />
-                </label>
               </div>
-              <label class="prop-row">
-                <span>所属空间</span>
-                <select
-                  class="prop-input"
-                  :value="selectedPolygon.spaceId ?? ''"
-                  @change="onPolygonSpace"
+              <div class="prop-row">
+                <span>温度点位</span>
+                <el-select
+                  :model-value="selectedPolygon.pointId ?? ''"
+                  filterable
+                  clearable
+                  placeholder="不绑定"
+                  @update:model-value="onPolygonPoint"
                 >
-                  <option value="">不关联</option>
-                  <option v-for="space in spaces" :key="space.id" :value="space.id">
-                    {{ space.name }}
-                  </option>
-                </select>
-              </label>
+                  <el-option label="不绑定" value="" />
+                  <el-option
+                    v-for="point in points"
+                    :key="point.id"
+                    :label="`${point.code} · ${point.name}`"
+                    :value="point.id"
+                  />
+                </el-select>
+              </div>
+              <div class="prop-pair">
+                <div class="prop-row">
+                  <span>下限</span>
+                  <el-input-number
+                    :model-value="selectedPolygon.min"
+                    :controls="false"
+                    :step="0.5"
+                    @update:model-value="onPolygonMin"
+                  />
+                </div>
+                <div class="prop-row">
+                  <span>上限</span>
+                  <el-input-number
+                    :model-value="selectedPolygon.max"
+                    :controls="false"
+                    :step="0.5"
+                    @update:model-value="onPolygonMax"
+                  />
+                </div>
+              </div>
+              <div class="prop-row">
+                <span>所属空间</span>
+                <el-select
+                  :model-value="selectedPolygon.spaceId ?? ''"
+                  filterable
+                  clearable
+                  placeholder="不关联"
+                  @update:model-value="onPolygonSpace"
+                >
+                  <el-option label="不关联" value="" />
+                  <el-option
+                    v-for="space in spaces"
+                    :key="space.id"
+                    :label="space.name"
+                    :value="space.id"
+                  />
+                </el-select>
+              </div>
               <p class="hint">当前值：{{ selectedPolygonValue }}</p>
               <el-button type="danger" plain size="small" @click="removeSelected">
                 删除区域
@@ -232,28 +249,33 @@
               <h3 class="panel-title">标记属性</h3>
             </div>
             <div class="panel-body prop-form">
-              <label class="prop-row">
+              <div class="prop-row">
                 <span>名称</span>
-                <input
-                  class="prop-input"
-                  type="text"
-                  :value="selectedMarker.label"
-                  @change="onMarkerLabel"
+                <el-input
+                  :model-value="selectedMarker.label"
+                  maxlength="64"
+                  placeholder="标记名称"
+                  @update:model-value="onMarkerLabel"
                 />
-              </label>
-              <label class="prop-row">
+              </div>
+              <div class="prop-row">
                 <span>监测点位</span>
-                <select
-                  class="prop-input"
-                  :value="selectedMarker.pointId ?? ''"
-                  @change="onMarkerPoint"
+                <el-select
+                  :model-value="selectedMarker.pointId ?? ''"
+                  filterable
+                  clearable
+                  placeholder="不绑定"
+                  @update:model-value="onMarkerPoint"
                 >
-                  <option value="">不绑定</option>
-                  <option v-for="point in points" :key="point.id" :value="point.id">
-                    {{ point.code }} · {{ point.name }}
-                  </option>
-                </select>
-              </label>
+                  <el-option label="不绑定" value="" />
+                  <el-option
+                    v-for="point in points"
+                    :key="point.id"
+                    :label="`${point.code} · ${point.name}`"
+                    :value="point.id"
+                  />
+                </el-select>
+              </div>
               <p class="hint">来源：{{ markerSource }}</p>
               <p class="hint">当前值：{{ selectedMarkerValue }}</p>
               <el-button type="danger" plain size="small" @click="removeSelected">
@@ -269,24 +291,26 @@
             <div class="panel-body prop-form">
               <p class="hint">上传平面图后按图片尺寸调整画布，也可以手动设置。</p>
               <div class="prop-pair">
-                <label class="prop-row">
+                <div class="prop-row">
                   <span>宽</span>
-                  <input
-                    class="prop-input"
-                    type="number"
-                    :value="model.width"
-                    @change="onWidth"
+                  <el-input-number
+                    :model-value="model.width"
+                    :controls="false"
+                    :min="200"
+                    :step="10"
+                    @update:model-value="onWidth"
                   />
-                </label>
-                <label class="prop-row">
+                </div>
+                <div class="prop-row">
                   <span>高</span>
-                  <input
-                    class="prop-input"
-                    type="number"
-                    :value="model.height"
-                    @change="onHeight"
+                  <el-input-number
+                    :model-value="model.height"
+                    :controls="false"
+                    :min="200"
+                    :step="10"
+                    @update:model-value="onHeight"
                   />
-                </label>
+                </div>
               </div>
               <p class="hint">
                 共 {{ model.polygons.length }} 个区域、{{ model.markers.length }} 个标记。
@@ -355,7 +379,8 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { onBeforeRouteLeave, RouterLink, useRoute } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
 
 import { assetApi, type Equipment, type Point, type SpaceNode } from '@/api/assets'
 import { fileObjectUrl, graphicApi, type Graphic } from '@/api/graphics'
@@ -428,6 +453,9 @@ const publishing = ref(false)
 
 const dirty = ref(false)
 
+/** 已保存但未发布的草稿，页头需要提示发布后才在运行态生效。 */
+const draftChanged = ref(false)
+
 const errorMessage = ref<string | null>(null)
 
 const notice = ref<string | null>(null)
@@ -437,6 +465,10 @@ let viewId: string | null = null
 const canWrite = computed(() => auth.hasPermission('gfx:graphic:write'))
 
 const publishedVersion = computed(() => graphic.value?.publishedVersion ?? 0)
+
+const boundZoneCount = computed(
+  () => model.value.polygons.filter((polygon) => polygon.pointId != null).length,
+)
 
 const selectedPolygon = computed<PlanPolygon | null>(
   () => model.value.polygons.find((polygon) => polygon.id === selectedId.value) ?? null,
@@ -506,12 +538,38 @@ const canvasHint = computed(() => {
 
 onMounted(() => {
   void init()
+  window.addEventListener('beforeunload', onBeforeUnload)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
   unsubscribe()
   revokeImage()
 })
+
+onBeforeRouteLeave(async () => {
+  if (!(dirty.value && mode.value === 'edit')) {
+    return true
+  }
+  try {
+    await ElMessageBox.confirm('平面图还有未保存的修改，离开后本次修改将丢失。', '离开平面图', {
+      type: 'warning',
+      confirmButtonText: '放弃修改并离开',
+      cancelButtonText: '继续编辑',
+    })
+    return true
+  } catch {
+    return false
+  }
+})
+
+function onBeforeUnload(event: BeforeUnloadEvent): void {
+  if (!(dirty.value && mode.value === 'edit')) {
+    return
+  }
+  event.preventDefault()
+  event.returnValue = ''
+}
 
 watch(
   () => auth.activeProjectId,
@@ -524,6 +582,7 @@ async function init(): Promise<void> {
   loading.value = true
   errorMessage.value = null
   notice.value = null
+  draftChanged.value = false
   unsubscribe()
   revokeImage()
   graphic.value = null
@@ -614,19 +673,23 @@ function flattenSpaces(nodes: SpaceNode[]): { id: string; name: string; type: st
   return result
 }
 
-function switchMode(next: Mode): void {
+async function switchMode(next: Mode): Promise<void> {
   if (next === mode.value) {
     return
   }
   if (next === 'edit' && !canWrite.value) {
     return
   }
-  if (
-    mode.value === 'edit' &&
-    dirty.value &&
-    !window.confirm('切换预览会丢弃未保存的修改，是否继续？')
-  ) {
-    return
+  if (mode.value === 'edit' && dirty.value) {
+    try {
+      await ElMessageBox.confirm('切换预览会丢弃未保存的修改，是否继续？', '切换预览', {
+        type: 'warning',
+        confirmButtonText: '丢弃并切换',
+        cancelButtonText: '继续编辑',
+      })
+    } catch {
+      return
+    }
   }
   mode.value = next
   tool.value = 'select'
@@ -836,71 +899,66 @@ function onMoveMarker(id: string, x: number, y: number): void {
   dirty.value = true
 }
 
-function onPolygonName(event: Event): void {
+function onPolygonName(value: string): void {
   if (selectedPolygon.value != null) {
-    selectedPolygon.value.name = inputValue(event)
+    selectedPolygon.value.name = value
     dirty.value = true
   }
 }
 
-function onPolygonPoint(event: Event): void {
+function onPolygonPoint(value: string): void {
   if (selectedPolygon.value != null) {
-    const pointId = selectValue(event)
-    selectedPolygon.value.pointId = pointId === '' ? null : pointId
+    selectedPolygon.value.pointId = value === '' ? null : value
     dirty.value = true
     subscribe()
   }
 }
 
-function onPolygonMin(event: Event): void {
-  if (selectedPolygon.value != null) {
-    selectedPolygon.value.min = numberValue(event, selectedPolygon.value.min)
+function onPolygonMin(value: number | null | undefined): void {
+  if (selectedPolygon.value != null && typeof value === 'number' && Number.isFinite(value)) {
+    selectedPolygon.value.min = value
     dirty.value = true
   }
 }
 
-function onPolygonMax(event: Event): void {
-  if (selectedPolygon.value != null) {
-    selectedPolygon.value.max = numberValue(event, selectedPolygon.value.max)
+function onPolygonMax(value: number | null | undefined): void {
+  if (selectedPolygon.value != null && typeof value === 'number' && Number.isFinite(value)) {
+    selectedPolygon.value.max = value
     dirty.value = true
   }
 }
 
-function onPolygonSpace(event: Event): void {
+function onPolygonSpace(value: string): void {
   if (selectedPolygon.value != null) {
-    const spaceId = selectValue(event)
-    selectedPolygon.value.spaceId = spaceId === '' ? null : spaceId
+    selectedPolygon.value.spaceId = value === '' ? null : value
     dirty.value = true
   }
 }
 
-function onMarkerLabel(event: Event): void {
+function onMarkerLabel(value: string): void {
   if (selectedMarker.value != null) {
-    selectedMarker.value.label = inputValue(event)
+    selectedMarker.value.label = value
     dirty.value = true
   }
 }
 
-function onMarkerPoint(event: Event): void {
+function onMarkerPoint(value: string): void {
   if (selectedMarker.value != null) {
-    const pointId = selectValue(event)
-    selectedMarker.value.pointId = pointId === '' ? null : pointId
+    selectedMarker.value.pointId = value === '' ? null : value
     dirty.value = true
     subscribe()
   }
 }
 
-function onWidth(event: Event): void {
-  const value = numberValue(event, model.value.width)
-  if (value > 0) {
+function onWidth(value: number | null | undefined): void {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
     model.value.width = value
     dirty.value = true
   }
 }
 
-function onHeight(event: Event): void {
-  const value = numberValue(event, model.value.height)
-  if (value > 0) {
+function onHeight(value: number | null | undefined): void {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
     model.value.height = value
     dirty.value = true
   }
@@ -966,6 +1024,7 @@ async function save(silent = false): Promise<boolean> {
     })
     graphic.value = saved
     dirty.value = false
+    draftChanged.value = true
     if (!silent) {
       notice.value = '草稿已保存'
     }
@@ -982,6 +1041,15 @@ async function publish(): Promise<void> {
   if (publishing.value) {
     return
   }
+  try {
+    await ElMessageBox.confirm(
+      `发布后运行态立即使用当前草稿（v${publishedVersion.value + 1}），确认发布？`,
+      '发布平面图',
+      { type: 'info', confirmButtonText: '发布', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
   if (!(await save(true))) {
     return
   }
@@ -991,25 +1059,13 @@ async function publish(): Promise<void> {
   try {
     const published = await graphicApi.publish(graphicId.value)
     graphic.value = published
+    draftChanged.value = false
     notice.value = `已发布 v${published.publishedVersion}`
   } catch (error) {
     errorMessage.value = toMessage(error)
   } finally {
     publishing.value = false
   }
-}
-
-function inputValue(event: Event): string {
-  return (event.target as HTMLInputElement).value
-}
-
-function selectValue(event: Event): string {
-  return (event.target as HTMLSelectElement).value
-}
-
-function numberValue(event: Event, fallback: number): number {
-  const value = Number(inputValue(event))
-  return Number.isFinite(value) ? value : fallback
 }
 
 function toMessage(error: unknown): string {
@@ -1027,6 +1083,13 @@ function toMessage(error: unknown): string {
 
 .head-text {
   min-width: 0;
+}
+
+.head-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .back {
@@ -1155,21 +1218,12 @@ function toMessage(error: unknown): string {
   width: 32px;
 }
 
-.prop-input {
+.prop-form :deep(.el-input),
+.prop-form :deep(.el-select),
+.prop-form :deep(.el-input-number) {
   flex: 1;
   min-width: 0;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--bms-border);
-  border-radius: var(--bms-radius-sm);
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 12px;
-  outline: none;
-}
-
-.prop-input:focus {
-  border-color: var(--bms-primary);
+  width: 100%;
 }
 
 .legend-bar {

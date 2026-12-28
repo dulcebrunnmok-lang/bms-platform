@@ -24,7 +24,10 @@ const ICONS: Record<string, string[]> = {
   undo: ['M9 14 4 9l5-5', 'M4 9h9a6 6 0 0 1 0 12h-3'],
   redo: ['M15 14l5-5-5-5', 'M20 9h-9a6 6 0 0 0 0 12h3'],
   save: ['M5 4h11l3 3v13H5z', 'M8 4v6h8V4', 'M8 14h8v6H8z'],
-  preview: ['M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z', 'M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'],
+  preview: [
+    'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z',
+    'M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+  ],
   publish: ['M12 16V4', 'M8 8l4-4 4 4', 'M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3'],
   copy: ['M9 9h10v11H9z', 'M5 15V4h10'],
   trash: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13'],
@@ -52,6 +55,7 @@ const ICONS: Record<string, string[]> = {
   line: ['M4 19 20 5'],
   text: ['M5 6h14', 'M12 6v13', 'M9 19h6'],
   close: ['M6 6l12 12', 'M18 6 6 18'],
+  keyboard: ['M3 7h18v10H3z', 'M7.5 11h.01', 'M12 11h.01', 'M16.5 11h.01', 'M8 14.5h8'],
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 16 })
