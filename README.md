@@ -2,11 +2,38 @@
 
 ## 快速开始
 
-```powershell
-# 起整套服务（Docker Desktop 需已启动）
-docker compose --env-file deploy/compose/.env.local -f deploy/compose/docker-compose.local.yml up -d --wait --wait-timeout 240
+### 首次准备（新电脑 / 新环境）
 
-# 前端本地开发（可选）
+```powershell
+git clone https://github.com/dulcebrunnmok-lang/bms-platform.git
+cd bms-platform
+```
+
+依赖：Docker Desktop（含 WSL2）、Git、Node.js 20+；改后端需要 JDK 21（用 `./gradlew` 自带 wrapper），改 AI 服务需要 Python 3.11+ 与 `uv`。
+建议把仓库放在**纯英文路径**下（如 `D:\code\bms-platform`），避免个别工具对中文路径处理不一致。
+
+配置有两种方式，二选一：
+
+| 方式 | 命令 | 说明 |
+| --- | --- | --- |
+| 一键脚本（推荐） | `bash deploy/scripts/init-deploy.sh --edition lite` | 自动生成随机密码的 `.env`、初始化 TDengine、启动全部服务并创建首个项目与管理员；管理员密码见生成的 `deploy/compose/.env`。Windows 请在 Git Bash 或 WSL 中执行 |
+| 复用现有配置 | 复制 `deploy/compose/.env.example` 为 `deploy/compose/.env.local`，填好密码后再启动 | 适合已经拿到团队环境配置文件的情况 |
+
+已有配置时启动：
+
+```powershell
+docker compose --env-file deploy/compose/.env.local -f deploy/compose/docker-compose.local.yml up -d --wait --wait-timeout 240
+```
+
+数据库全新、还没有账号时，补跑一次初始化（幂等，可重复执行）：
+
+```bash
+bash deploy/scripts/init-data.sh --edition local --env-file deploy/compose/.env.local
+```
+
+前端本地开发（可选）：
+
+```powershell
 cd web
 npm install
 npm run dev
