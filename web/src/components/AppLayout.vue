@@ -1,6 +1,6 @@
 <template>
   <div class="shell">
-    <aside class="sidebar">
+    <aside class="sidebar" :class="{ collapsed }">
       <div class="brand">
         <span class="brand-mark">B</span>
         <span class="brand-text">
@@ -10,6 +10,14 @@
       </div>
 
       <nav class="nav">
+        <div class="nav-filter">
+          <input
+            v-model.trim="keyword"
+            type="search"
+            placeholder="筛选菜单"
+            aria-label="筛选菜单"
+          />
+        </div>
         <div v-for="group in visibleGroups" :key="group.title" class="nav-group">
           <p class="nav-group-title">{{ group.title }}</p>
           <RouterLink
@@ -23,6 +31,7 @@
             <span>{{ item.label }}</span>
           </RouterLink>
         </div>
+        <p v-if="visibleGroups.length === 0" class="nav-empty">没有匹配的菜单</p>
       </nav>
 
       <div class="sidebar-foot">
@@ -37,19 +46,48 @@
 
     <div class="main">
       <header class="topbar">
-        <div class="crumb">
-          <span class="crumb-group">{{ currentGroup }}</span>
-          <span class="crumb-sep">/</span>
-          <strong>{{ currentTitle }}</strong>
+        <div class="top-left">
+          <button
+            type="button"
+            class="sidebar-toggle"
+            :title="collapsed ? '展开导航' : '收起导航'"
+            :aria-label="collapsed ? '展开导航' : '收起导航'"
+            @click="toggleSidebar"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            >
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <div class="crumb">
+            <span class="crumb-group">{{ currentGroup }}</span>
+            <span class="crumb-sep">/</span>
+            <strong>{{ currentTitle }}</strong>
+          </div>
         </div>
         <div class="top-actions">
           <label class="project-picker">
             <span>项目</span>
-            <select :value="auth.activeProjectId ?? ''" @change="onProjectChange">
-              <option v-for="project in auth.projects" :key="project.id" :value="project.id">
-                {{ project.name }}
-              </option>
-            </select>
+            <el-select
+              :model-value="auth.activeProjectId ?? ''"
+              size="small"
+              style="width: 190px"
+              @change="onProjectChange"
+            >
+              <el-option
+                v-for="project in auth.projects"
+                :key="project.id"
+                :label="project.name"
+                :value="project.id"
+              />
+            </el-select>
           </label>
           <ConnectionStatus />
         </div>
@@ -63,8 +101,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 import ConnectionStatus from '@/components/ConnectionStatus.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -86,6 +125,13 @@ const auth = useAuthStore()
 const realtime = useRealtimeStore()
 const router = useRouter()
 const route = useRoute()
+
+const SIDEBAR_KEY = 'bms.layout.sidebar.collapsed'
+
+/** 左侧导航折叠状态：本地记住，窄屏时方便给内容区让位。 */
+const collapsed = ref(readCollapsed())
+
+const keyword = ref('')
 
 const groups: NavGroup[] = [
   {
@@ -139,16 +185,19 @@ const groups: NavGroup[] = [
   },
 ]
 
-const visibleGroups = computed(() =>
-  groups
+const visibleGroups = computed(() => {
+  const needle = keyword.value.trim().toLowerCase()
+  return groups
     .map((group) => ({
       ...group,
       items: group.items.filter(
-        (item) => item.permission == null || auth.hasPermission(item.permission),
+        (item) =>
+          (item.permission == null || auth.hasPermission(item.permission)) &&
+          (needle === '' || item.label.toLowerCase().includes(needle)),
       ),
     }))
-    .filter((group) => group.items.length > 0),
-)
+    .filter((group) => group.items.length > 0)
+})
 
 const userLabel = computed(() => auth.user?.displayName ?? auth.user?.username ?? '未登录')
 
@@ -178,17 +227,43 @@ onBeforeUnmount(() => {
   realtime.disconnect()
 })
 
-function onProjectChange(event: Event): void {
-  const id = (event.target as HTMLSelectElement).value
+function onProjectChange(id: string): void {
   if (id === '' || id === auth.activeProjectId) {
     return
   }
   auth.setProject(id)
   // 项目上下文变化后实时连接需重新鉴权，各页面监听 activeProjectId 重新加载数据
   realtime.reconnect()
+  ElMessage.success(`已切换到「${auth.activeProject?.name ?? id}」`)
+}
+
+function toggleSidebar(): void {
+  collapsed.value = !collapsed.value
+  try {
+    localStorage.setItem(SIDEBAR_KEY, collapsed.value ? '1' : '0')
+  } catch {
+    // 隐私模式下写入失败不影响使用
+  }
+}
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) === '1'
+  } catch {
+    return false
+  }
 }
 
 async function onLogout(): Promise<void> {
+  try {
+    await ElMessageBox.confirm('退出后需要重新登录才能继续操作，确认退出？', '退出登录', {
+      type: 'warning',
+      confirmButtonText: '退出',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
   realtime.reset()
   await auth.logout()
   await router.push({ name: 'login' })
@@ -209,6 +284,12 @@ async function onLogout(): Promise<void> {
   flex-shrink: 0;
   background: var(--bms-bg-sidebar);
   color: #e2e8f0;
+  transition: width 0.18s ease;
+}
+
+.sidebar.collapsed {
+  width: 0;
+  overflow: hidden;
 }
 
 .brand {
@@ -249,6 +330,37 @@ async function onLogout(): Promise<void> {
   flex: 1;
   overflow-y: auto;
   padding: 12px 10px 20px;
+}
+
+.nav-filter {
+  padding: 0 4px 10px;
+}
+
+.nav-filter input {
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.1);
+  color: #e2e8f0;
+  font-size: 12px;
+  outline: none;
+}
+
+.nav-filter input::placeholder {
+  color: #64748b;
+}
+
+.nav-filter input:focus {
+  border-color: rgba(147, 197, 253, 0.6);
+}
+
+.nav-empty {
+  margin: 16px 0 0;
+  font-size: 12px;
+  color: #64748b;
+  text-align: center;
 }
 
 .nav-group + .nav-group {
@@ -374,11 +486,38 @@ async function onLogout(): Promise<void> {
   border-bottom: 1px solid var(--bms-border);
 }
 
+.top-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1px solid var(--bms-border);
+  border-radius: 7px;
+  background: var(--bms-bg);
+  color: var(--bms-text-secondary);
+  cursor: pointer;
+}
+
+.sidebar-toggle:hover {
+  border-color: var(--bms-border-strong);
+  color: var(--bms-text);
+}
+
 .crumb {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 13px;
+  min-width: 0;
 }
 
 .crumb-group {
@@ -405,21 +544,6 @@ async function onLogout(): Promise<void> {
   gap: 8px;
   font-size: 12px;
   color: var(--bms-text-secondary);
-}
-
-.project-picker select {
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--bms-border);
-  border-radius: 7px;
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 13px;
-  outline: none;
-}
-
-.project-picker select:focus {
-  border-color: var(--bms-primary);
 }
 
 .content {

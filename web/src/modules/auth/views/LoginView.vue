@@ -20,81 +20,181 @@
         </ul>
       </section>
 
-      <form class="login-card" @submit.prevent="submit">
-        <h2 class="login-title">登录</h2>
-        <p class="login-subtitle">使用平台账号进入工作台</p>
+      <el-form
+        ref="formRef"
+        class="login-card"
+        :model="form"
+        :rules="rules"
+        label-position="top"
+        @submit.prevent="submit"
+      >
+        <div>
+          <h2 class="login-title">登录</h2>
+          <p class="login-subtitle">使用平台账号进入工作台</p>
+        </div>
 
         <el-alert
           v-if="errorMessage != null"
           class="login-alert"
           type="error"
+          :title="errorMessage"
           :closable="false"
           show-icon
-        >
-          {{ errorMessage }}
-        </el-alert>
+        />
+        <el-alert
+          v-if="capsLock"
+          class="login-alert"
+          type="warning"
+          title="大写锁定已开启，请注意密码大小写"
+          :closable="false"
+          show-icon
+        />
 
-        <label class="field">
-          <span>用户名</span>
-          <input
-            v-model.trim="username"
+        <el-form-item label="用户名" prop="username">
+          <el-input
+            v-model.trim="form.username"
             name="username"
             autocomplete="username"
             placeholder="请输入用户名"
+            size="large"
+            maxlength="64"
+            clearable
+            @keyup.enter="submit"
           />
-        </label>
-        <label class="field">
-          <span>密码</span>
-          <input
-            v-model="password"
+        </el-form-item>
+        <el-form-item label="密码" prop="password">
+          <el-input
+            v-model="form.password"
             type="password"
             name="password"
             autocomplete="current-password"
             placeholder="请输入密码"
+            size="large"
+            maxlength="128"
+            show-password
+            @keyup="onPasswordKeyup"
+            @keyup.enter="submit"
           />
-        </label>
+        </el-form-item>
 
-        <button class="login-submit" type="submit" :disabled="submitting">
+        <div class="login-options">
+          <el-checkbox v-model="remember">记住用户名</el-checkbox>
+          <span class="hint">忘记密码请联系管理员重置</span>
+        </div>
+
+        <el-button
+          class="login-submit"
+          type="primary"
+          size="large"
+          native-type="submit"
+          :loading="submitting"
+        >
           {{ submitting ? '登录中…' : '登录' }}
-        </button>
+        </el-button>
         <p class="login-foot">登录后按角色权限展示可访问的模块</p>
-      </form>
+      </el-form>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
 
 import { ApiError } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
+
+const REMEMBER_KEY = 'bms.login.username'
 
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
 
-const username = ref('')
-const password = ref('')
+const formRef = ref<FormInstance>()
+
+const remembered = readRemembered()
+
+const form = reactive({ username: remembered, password: '' })
+
+const remember = ref(remembered !== '')
+
 const submitting = ref(false)
+
+const capsLock = ref(false)
+
 const errorMessage = ref<string | null>(null)
 
+const rules: FormRules = {
+  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+}
+
 async function submit(): Promise<void> {
+  if (submitting.value || formRef.value == null) {
+    return
+  }
   errorMessage.value = null
-  if (username.value === '' || password.value === '') {
+  if (form.username === '' && form.password === '') {
     errorMessage.value = '请输入用户名和密码'
+    return
+  }
+  const valid = await formRef.value.validate().catch(() => false)
+  if (!valid) {
     return
   }
   submitting.value = true
   try {
-    await auth.login(username.value, password.value)
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/monitor'
-    await router.push(redirect)
+    await auth.login(form.username, form.password)
+    if (remember.value) {
+      writeRemembered(form.username)
+    } else {
+      clearRemembered()
+    }
+    ElMessage.success('登录成功')
+    await router.push(safeRedirect())
   } catch (error) {
-    errorMessage.value =
-      error instanceof ApiError ? error.message : '登录失败，请稍后重试'
+    errorMessage.value = error instanceof ApiError ? error.message : '登录失败，请稍后重试'
   } finally {
     submitting.value = false
+  }
+}
+
+/** 只接受站内相对路径，避免被 redirect 参数带到外部地址。 */
+function safeRedirect(): string {
+  const redirect = route.query.redirect
+  if (typeof redirect !== 'string' || !redirect.startsWith('/') || redirect.startsWith('//')) {
+    return '/monitor'
+  }
+  return redirect
+}
+
+function onPasswordKeyup(event: KeyboardEvent): void {
+  capsLock.value = event.getModifierState?.('CapsLock') ?? false
+}
+
+function readRemembered(): string {
+  try {
+    return localStorage.getItem(REMEMBER_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeRemembered(name: string): void {
+  try {
+    localStorage.setItem(REMEMBER_KEY, name)
+  } catch {
+    // 隐私模式下写入失败不影响登录
+  }
+}
+
+function clearRemembered(): void {
+  try {
+    localStorage.removeItem(REMEMBER_KEY)
+  } catch {
+    // 忽略
   }
 }
 </script>
@@ -215,6 +315,16 @@ async function submit(): Promise<void> {
   padding: 40px 36px;
 }
 
+.login-card :deep(.el-form-item) {
+  margin-bottom: 0;
+}
+
+.login-card :deep(.el-form-item__label) {
+  padding-bottom: 4px;
+  font-size: 12px;
+  color: var(--bms-text-secondary);
+}
+
 .login-title {
   margin: 0;
   font-size: 20px;
@@ -223,7 +333,7 @@ async function submit(): Promise<void> {
 }
 
 .login-subtitle {
-  margin: -6px 0 4px;
+  margin: 4px 0 0;
   font-size: 13px;
   color: var(--bms-text-secondary);
 }
@@ -232,55 +342,17 @@ async function submit(): Promise<void> {
   margin-bottom: 2px;
 }
 
-.field {
+.login-options {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--bms-text-secondary);
-}
-
-.field input {
-  height: 38px;
-  padding: 0 12px;
-  border: 1px solid var(--bms-border);
-  border-radius: var(--el-border-radius-base);
-  background: var(--bms-bg);
-  color: var(--bms-text);
-  font-size: 14px;
-  outline: none;
-  transition: border-color 0.15s ease;
-}
-
-.field input::placeholder {
-  color: var(--bms-text-muted);
-}
-
-.field input:focus {
-  border-color: var(--bms-primary);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .login-submit {
-  height: 40px;
-  margin-top: 4px;
-  border: 1px solid var(--bms-primary);
-  border-radius: var(--el-border-radius-base);
-  background: var(--bms-primary);
-  color: #ffffff;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.login-submit:hover:not(:disabled) {
-  border-color: var(--bms-primary-hover);
-  background: var(--bms-primary-hover);
-}
-
-.login-submit:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  width: 100%;
+  margin-top: 2px;
 }
 
 .login-foot {

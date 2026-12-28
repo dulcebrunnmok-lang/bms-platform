@@ -2,11 +2,21 @@
   <span class="conn-badge" :class="tone" :title="detail">
     <span class="conn-dot" aria-hidden="true"></span>
     <span>{{ label }}</span>
+    <button
+      v-if="canRetry"
+      type="button"
+      class="conn-retry"
+      title="重新连接实时服务"
+      @click.stop="retry"
+    >
+      重试
+    </button>
   </span>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ElMessage } from 'element-plus'
 
 import { useRealtimeStore } from '@/stores/realtime'
 
@@ -36,7 +46,20 @@ const tone = computed(() => {
   }
 })
 
+/** 已连接或正在连接时不需要手动重试。 */
+const canRetry = computed(
+  () => realtime.connection !== 'connected' && realtime.connection !== 'connecting',
+)
+
 const detail = computed(() => realtime.connectionReason ?? label.value)
+
+function retry(): void {
+  if (!canRetry.value) {
+    return
+  }
+  realtime.reconnect()
+  ElMessage.info('正在重新连接实时服务…')
+}
 </script>
 
 <style scoped>
@@ -87,5 +110,19 @@ const detail = computed(() => realtime.connectionReason ?? label.value)
 
 .conn-badge.lost .conn-dot {
   background: var(--bms-text-secondary);
+}
+
+.conn-retry {
+  margin-left: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--bms-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.conn-retry:hover {
+  text-decoration: underline;
 }
 </style>
