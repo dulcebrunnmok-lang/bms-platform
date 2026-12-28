@@ -85,6 +85,10 @@ export const strategyApi = {
     })
   },
 
+  updateScene(id: string, input: SceneUpsert): Promise<Scene> {
+    return apiRequest<Scene>(`/api/v1/scenes/${id}`, { method: 'PUT', body: input })
+  },
+
   deleteScene(id: string): Promise<void> {
     return apiRequest<void>(`/api/v1/scenes/${id}`, { method: 'DELETE' })
   },

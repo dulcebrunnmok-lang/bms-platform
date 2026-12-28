@@ -30,11 +30,12 @@ export function parseActionValue(text: string): number | boolean | null {
 export function toActionInputs(rows: ActionDraft[]): ScheduleAction[] {
   const byPoint = new Map<string, ScheduleAction>()
   for (const row of rows) {
-    const pointId = Number(row.pointId)
-    if (!Number.isInteger(pointId) || pointId <= 0) {
+    // 雪花 ID 超出 JS 安全整数范围，必须按字符串校验与传递，避免精度丢失。
+    const pointId = row.pointId.trim()
+    if (!/^\d+$/.test(pointId) || /^0+$/.test(pointId)) {
       continue
     }
-    byPoint.set(String(pointId), { pointId: String(pointId), value: parseActionValue(row.value) })
+    byPoint.set(pointId, { pointId, value: parseActionValue(row.value) })
   }
   return [...byPoint.values()]
 }

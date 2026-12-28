@@ -6,20 +6,53 @@
         <p class="page-subtitle">维护网关、通道与现场设备，并发起设备自动发现</p>
       </div>
       <div class="toolbar">
-        <el-button @click="loadGateways">刷新</el-button>
+        <el-button @click="reloadAll">刷新</el-button>
         <el-button type="primary" @click="openGatewayDialog()">新增网关</el-button>
       </div>
     </header>
+
+    <ul class="stat-grid">
+      <li class="stat-card">
+        <div class="stat-label">网关</div>
+        <div class="stat-value">{{ gateways.length }}<span class="stat-unit">台</span></div>
+        <p class="stat-note">
+          当前网关通道 {{ channels.length }} 条 · 通信设备 {{ fieldDevices.length }} 台
+        </p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">在线</div>
+        <div class="stat-value online-value">{{ onlineCount }}<span class="stat-unit">台</span></div>
+        <p class="stat-note">按最近一次心跳状态统计</p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">离线</div>
+        <div class="stat-value offline-value">{{ offlineCount }}<span class="stat-unit">台</span></div>
+        <p class="stat-note">离线网关拒绝下发控制指令</p>
+      </li>
+      <li class="stat-card">
+        <div class="stat-label">配置待生效</div>
+        <div class="stat-value warning-value">{{ configDriftCount }}<span class="stat-unit">台</span></div>
+        <p class="stat-note">配置版本高于网关已生效版本</p>
+      </li>
+    </ul>
 
     <div class="layout">
       <aside class="panel gateway-panel">
         <div class="panel-head">
           <h3 class="panel-title">网关</h3>
-          <span class="hint">{{ gateways.length }} 台</span>
+          <span class="hint">{{ filteredGateways.length }} / {{ gateways.length }} 台</span>
+        </div>
+        <div class="gateway-filter">
+          <el-input
+            v-model="gatewayKeyword"
+            clearable
+            placeholder="按名称或编码筛选"
+            size="small"
+          />
         </div>
         <ul class="gateway-list">
           <li
-            v-for="gateway in gateways"
+            v-for="gateway in filteredGateways"
             :key="gateway.id"
             class="gateway-item"
             :class="{ active: gateway.id === selectedGatewayId }"
@@ -30,10 +63,16 @@
               <span class="mono">{{ gateway.code }}</span>
             </div>
             <div class="gateway-meta">
-              <span :class="['status', gateway.status === 'ONLINE' ? 'online' : 'offline']">
-                {{ gateway.status === 'ONLINE' ? '在线' : '离线' }}
+              <span :class="['status', isOnline(gateway) ? 'online' : 'offline']">
+                {{ isOnline(gateway) ? '在线' : '离线' }}
               </span>
               <span class="mono">v{{ gateway.configVersion ?? 0 }}</span>
+              <el-tag v-if="isConfigDrift(gateway)" size="small" type="warning" effect="plain">
+                待生效
+              </el-tag>
+            </div>
+            <div class="gateway-sub">
+              <span>心跳 {{ lastSeenText(gateway) }}</span>
             </div>
             <div class="gateway-actions">
               <el-button link size="small" type="primary" @click.stop="openGatewayDialog(gateway)">
@@ -44,11 +83,53 @@
               </el-button>
             </div>
           </li>
-          <li v-if="gateways.length === 0" class="empty">暂无网关</li>
+          <li v-if="filteredGateways.length === 0" class="empty">
+            {{ gateways.length === 0 ? '暂无网关' : '没有匹配的网关' }}
+          </li>
         </ul>
       </aside>
 
       <section class="panel main-panel">
+        <header v-if="selectedGateway != null" class="gateway-summary">
+          <div class="summary-main">
+            <h3 class="panel-title">{{ selectedGateway.name }}</h3>
+            <span class="mono">{{ selectedGateway.code }}</span>
+            <el-tag
+              size="small"
+              :type="selectedGatewayOnline ? 'success' : 'info'"
+            >
+              {{ selectedGatewayOnline ? '在线' : '离线' }}
+            </el-tag>
+            <el-tag v-if="isConfigDrift(selectedGateway)" size="small" type="warning">
+              配置待生效
+            </el-tag>
+            <el-tag v-else size="small" type="success" effect="plain">配置已同步</el-tag>
+          </div>
+          <div class="summary-meta">
+            <span>配置 v{{ selectedGateway.configVersion ?? 0 }}</span>
+            <span>已生效 v{{ appliedVersion }}</span>
+            <span>固件 {{ selectedGateway.swVersion ?? '—' }}</span>
+            <span>心跳 {{ lastSeenText(selectedGateway) }}</span>
+            <span v-if="selectedOps?.clockOffsetMs != null">
+              时钟偏差 {{ selectedOps.clockOffsetMs }} ms
+            </span>
+            <span v-if="selectedOps?.backlog != null">积压 {{ selectedOps.backlog }} 条</span>
+          </div>
+          <el-alert
+            v-if="!selectedGatewayOnline"
+            title="网关离线：控制下发会被直接拒绝，且不会缓存指令；请检查网关电源、网络与 mTLS 证书。"
+            type="warning"
+            :closable="false"
+            show-icon
+          />
+          <el-alert
+            v-else-if="isConfigDrift(selectedGateway)"
+            :title="`配置版本 v${selectedGateway.configVersion ?? 0} 尚未被网关确认（已生效 v${appliedVersion}），等待网关拉取后生效。`"
+            type="info"
+            :closable="false"
+            show-icon
+          />
+        </header>
         <el-tabs v-model="activeTab">
           <el-tab-pane label="通道" name="channel">
             <div class="toolbar tab-toolbar">
@@ -250,7 +331,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
-import { assetApi } from '@/api/assets'
+import { assetApi, type GatewayConfigStatus } from '@/api/assets'
+import { opsApi, type GatewayStatus } from '@/api/ops'
 import {
   assetAdminApi,
   type Channel,
@@ -336,9 +418,111 @@ const selectedGateway = computed(
   () => gateways.value.find((item) => item.id === selectedGatewayId.value) ?? null,
 )
 
+/** 运维侧的在线状态、心跳、时钟偏差与配置生效版本。 */
+const opsGateways = ref<GatewayStatus[]>([])
+
+const gatewayKeyword = ref('')
+
+const configStatus = ref<GatewayConfigStatus | null>(null)
+
+const opsByCode = computed(() => {
+  // 运维接口的 gatewayId 为 JSON 数字，超过 JS 安全整数范围会失真，改用项目内唯一的 code 关联。
+  const map = new Map<string, GatewayStatus>()
+  for (const item of opsGateways.value) {
+    map.set(item.code, item)
+  }
+  return map
+})
+
+const selectedOps = computed(() =>
+  selectedGateway.value == null ? null : (opsByCode.value.get(selectedGateway.value.code) ?? null),
+)
+
+const selectedGatewayOnline = computed(() =>
+  selectedGateway.value == null ? false : isOnline(selectedGateway.value),
+)
+
+const filteredGateways = computed(() => {
+  const keyword = gatewayKeyword.value.trim().toLowerCase()
+  if (keyword === '') {
+    return gateways.value
+  }
+  return gateways.value.filter(
+    (item) =>
+      item.name.toLowerCase().includes(keyword) || item.code.toLowerCase().includes(keyword),
+  )
+})
+
+const onlineCount = computed(() => gateways.value.filter((item) => isOnline(item)).length)
+
+const offlineCount = computed(() => gateways.value.length - onlineCount.value)
+
+const configDriftCount = computed(() => gateways.value.filter((item) => isConfigDrift(item)).length)
+
+const appliedVersion = computed(() => {
+  const fromStatus = configStatus.value?.appliedConfigVersion
+  if (fromStatus != null) {
+    return fromStatus
+  }
+  return selectedOps.value?.appliedConfigVersion ?? selectedGateway.value?.appliedConfigVersion ?? 0
+})
+
 const bacnetChannels = computed(() =>
   channels.value.filter((item) => item.protocol === 'BACNET_IP'),
 )
+
+function isOnline(gateway: Gateway): boolean {
+  const ops = opsByCode.value.get(gateway.code)
+  if (ops != null) {
+    return ops.online
+  }
+  return gateway.status === 'ONLINE'
+}
+
+function isConfigDrift(gateway: Gateway): boolean {
+  const config = gateway.configVersion ?? 0
+  const applied = opsByCode.value.get(gateway.code)?.appliedConfigVersion ?? gateway.appliedConfigVersion ?? 0
+  return config > applied
+}
+
+function lastSeenText(gateway: Gateway): string {
+  const value = opsByCode.value.get(gateway.code)?.lastSeenAt ?? gateway.lastSeenAt
+  if (value == null) {
+    return '从未上报'
+  }
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return value
+  }
+  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000))
+  if (seconds < 60) {
+    return '刚刚'
+  }
+  if (seconds < 3600) {
+    return `${Math.floor(seconds / 60)} 分钟前`
+  }
+  if (seconds < 86400) {
+    return `${Math.floor(seconds / 3600)} 小时前`
+  }
+  return `${Math.floor(seconds / 86400)} 天前`
+}
+
+async function loadOpsGateways(): Promise<void> {
+  try {
+    opsGateways.value = await opsApi.gateways()
+  } catch {
+    opsGateways.value = []
+  }
+}
+
+async function loadConfigStatus(gatewayId: string): Promise<void> {
+  configStatus.value = null
+  try {
+    configStatus.value = await assetApi.getGatewayConfigStatus(gatewayId)
+  } catch {
+    configStatus.value = null
+  }
+}
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : '操作失败'
@@ -355,10 +539,17 @@ async function loadGateways(): Promise<void> {
   }
 }
 
+async function reloadAll(): Promise<void> {
+  await Promise.all([loadGateways(), loadOpsGateways()])
+  if (selectedGatewayId.value != null) {
+    await loadConfigStatus(selectedGatewayId.value)
+  }
+}
+
 async function selectGateway(id: string): Promise<void> {
   selectedGatewayId.value = id
   selectedChannelId.value = null
-  await Promise.all([loadChannels(), loadFieldDevices(), loadDiscoveries()])
+  await Promise.all([loadChannels(), loadFieldDevices(), loadDiscoveries(), loadConfigStatus(id)])
 }
 
 async function loadChannels(): Promise<void> {
@@ -437,7 +628,7 @@ async function saveGateway(): Promise<void> {
     }
     gatewayDialog.value = false
     ElMessage.success('网关已保存')
-    await loadGateways()
+    await reloadAll()
   } catch (error) {
     ElMessage.error(errorText(error))
   } finally {
@@ -455,8 +646,9 @@ async function removeGateway(gateway: Gateway): Promise<void> {
       channels.value = []
       fieldDevices.value = []
       discoveries.value = []
+      configStatus.value = null
     }
-    await loadGateways()
+    await reloadAll()
   } catch (error) {
     if (error !== 'cancel' && error !== 'close') {
       ElMessage.error(errorText(error))
@@ -640,7 +832,7 @@ async function adoptDiscoveries(): Promise<void> {
 }
 
 onMounted(async () => {
-  await Promise.all([loadGateways(), loadSpaces()])
+  await Promise.all([loadGateways(), loadSpaces(), loadOpsGateways()])
 })
 </script>
 
@@ -744,5 +936,52 @@ onMounted(async () => {
 
 .spacer {
   flex: 1;
+}
+
+.gateway-filter {
+  padding: 8px 12px 0;
+}
+
+.gateway-sub {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  color: var(--bms-text-muted);
+}
+
+.gateway-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--bms-border);
+  margin-bottom: 12px;
+}
+
+.summary-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.summary-meta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--bms-text-secondary);
+}
+
+.online-value {
+  color: var(--bms-success);
+}
+
+.offline-value {
+  color: var(--bms-text-secondary);
+}
+
+.warning-value {
+  color: var(--bms-warning);
 }
 </style>

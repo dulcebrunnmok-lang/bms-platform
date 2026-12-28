@@ -30,6 +30,11 @@
         <div class="stat-label">覆盖点位</div>
         <div class="stat-value">{{ matchedPointTotal }}<span class="stat-unit">个</span></div>
       </li>
+      <li class="stat-card">
+        <div class="stat-label">未配置通知</div>
+        <div class="stat-value">{{ missingPolicyCount }}<span class="stat-unit">条</span></div>
+        <p class="stat-note">告警只入库不推送，建议至少绑定一个通知策略</p>
+      </li>
     </ul>
 
     <section class="panel">
@@ -38,9 +43,9 @@
           v-model="keyword"
           placeholder="按规则名称筛选"
           clearable
-          style="width: 220px"
+          style="width: 200px"
         />
-        <el-select v-model="typeFilter" placeholder="规则类型" clearable style="width: 150px">
+        <el-select v-model="typeFilter" placeholder="规则类型" clearable style="width: 130px">
           <el-option
             v-for="item in RULE_TYPES"
             :key="item.value"
@@ -48,10 +53,28 @@
             :value="item.value"
           />
         </el-select>
-        <el-select v-model="enabledFilter" placeholder="状态" clearable style="width: 130px">
+        <el-select v-model="levelFilter" placeholder="告警级别" clearable style="width: 130px">
+          <el-option
+            v-for="item in LEVELS"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+        <el-select v-model="policyFilter" placeholder="通知策略" clearable style="width: 170px">
+          <el-option
+            v-for="policy in notifyPolicies"
+            :key="policy.id"
+            :label="policy.name"
+            :value="policy.id"
+          />
+          <el-option label="未配置通知" value="__NONE__" />
+        </el-select>
+        <el-select v-model="enabledFilter" placeholder="状态" clearable style="width: 110px">
           <el-option label="启用" value="true" />
           <el-option label="停用" value="false" />
         </el-select>
+        <el-button v-if="hasFilter" link type="primary" @click="resetFilters">清空筛选</el-button>
         <span class="spacer" />
         <span class="hint">共 {{ filteredRules.length }} 条规则</span>
       </div>
@@ -93,17 +116,33 @@
         <el-table-column label="通知策略" width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ policyName(row.notifyPolicyId) }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="100" align="center">
           <template #default="{ row }">
-            <el-tag size="small" :type="row.enabled ? 'success' : 'info'">
+            <el-switch
+              v-if="canWrite"
+              :model-value="row.enabled"
+              size="small"
+              :loading="togglingId === row.id"
+              @change="toggleRule(row, $event)"
+            />
+            <el-tag v-else size="small" :type="row.enabled ? 'success' : 'info'">
               {{ row.enabled ? '启用' : '停用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="匹配点位" width="100" align="right">
-          <template #default="{ row }">{{ row.matchedPointCount ?? 0 }}</template>
+        <el-table-column label="匹配点位" width="110" align="right">
+          <template #default="{ row }">
+            <el-tooltip
+              v-if="row.scopeKind === 'SELECTOR' && (row.matchedPointCount ?? 0) === 0"
+              content="选择器当前没有匹配到点位，可点击“预览匹配”核对条件"
+              placement="top"
+            >
+              <el-tag size="small" type="warning">0</el-tag>
+            </el-tooltip>
+            <span v-else>{{ row.matchedPointCount ?? 0 }}</span>
+          </template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="row.scopeKind === 'SELECTOR'"
@@ -114,6 +153,7 @@
               预览匹配
             </el-button>
             <el-button v-if="canWrite" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="canWrite" link type="primary" @click="duplicateRule(row)">复制</el-button>
             <el-button v-if="canWrite" link type="danger" @click="removeRule(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -354,7 +394,10 @@ const errorMessage = ref<string | null>(null)
 const formError = ref<string | null>(null)
 const keyword = ref('')
 const typeFilter = ref<AlarmRuleType | ''>('')
+const levelFilter = ref<number | ''>('')
+const policyFilter = ref('')
 const enabledFilter = ref<'' | 'true' | 'false'>('')
+const togglingId = ref<string | null>(null)
 const formVisible = ref(false)
 const previewVisible = ref(false)
 const preview = ref<RulePreview | null>(null)
@@ -369,12 +412,35 @@ const pointNameById = computed(() => {
   return map
 })
 
+const hasFilter = computed(
+  () =>
+    keyword.value.trim() !== '' ||
+    typeFilter.value !== '' ||
+    levelFilter.value !== '' ||
+    policyFilter.value !== '' ||
+    enabledFilter.value !== '',
+)
+
 const filteredRules = computed(() =>
   rules.value.filter((rule) => {
-    if (keyword.value !== '' && !rule.name.includes(keyword.value.trim())) {
+    const trimmed = keyword.value.trim().toLowerCase()
+    if (trimmed !== '' && !rule.name.toLowerCase().includes(trimmed)) {
       return false
     }
     if (typeFilter.value !== '' && rule.ruleType !== typeFilter.value) {
+      return false
+    }
+    if (levelFilter.value !== '' && rule.level !== levelFilter.value) {
+      return false
+    }
+    if (policyFilter.value === '__NONE__' && rule.notifyPolicyId != null) {
+      return false
+    }
+    if (
+      policyFilter.value !== '' &&
+      policyFilter.value !== '__NONE__' &&
+      rule.notifyPolicyId !== policyFilter.value
+    ) {
       return false
     }
     if (enabledFilter.value !== '' && rule.enabled !== (enabledFilter.value === 'true')) {
@@ -390,9 +456,21 @@ const selectorCount = computed(
   () => rules.value.filter((rule) => rule.scopeKind === 'SELECTOR').length,
 )
 
+const missingPolicyCount = computed(
+  () => rules.value.filter((rule) => rule.notifyPolicyId == null).length,
+)
+
 const matchedPointTotal = computed(() =>
   rules.value.reduce((total, rule) => total + (rule.matchedPointCount ?? 0), 0),
 )
+
+function resetFilters(): void {
+  keyword.value = ''
+  typeFilter.value = ''
+  levelFilter.value = ''
+  policyFilter.value = ''
+  enabledFilter.value = ''
+}
 
 onMounted(() => {
   void reload()
@@ -503,6 +581,57 @@ function openEdit(rule: AlarmRule): void {
   formVisible.value = true
 }
 
+/** 以现有规则的完整内容生成更新请求体，避免快速启停时丢失条件。 */
+function ruleUpsert(rule: AlarmRule, patch: Partial<AlarmRuleUpsert>): AlarmRuleUpsert {
+  const payload: AlarmRuleUpsert = {
+    name: rule.name,
+    scopeKind: rule.scopeKind,
+    ruleType: rule.ruleType,
+    level: rule.level,
+    enabled: rule.enabled,
+    params: { ...(rule.params as Record<string, unknown>) },
+  }
+  if (rule.scopeKind === 'POINT') {
+    payload.pointId = rule.pointId
+  } else {
+    payload.selector = { ...(rule.selector as Record<string, unknown>) }
+  }
+  if (rule.notifyPolicyId != null) {
+    payload.notifyPolicyId = rule.notifyPolicyId
+  }
+  if (rule.version != null) {
+    payload.version = rule.version
+  }
+  return { ...payload, ...patch }
+}
+
+async function toggleRule(rule: AlarmRule, value: string | number | boolean): Promise<void> {
+  if (!canWrite.value) {
+    return
+  }
+  const enabled = Boolean(value)
+  togglingId.value = rule.id
+  try {
+    const updated = await alarmApi.updateRule(rule.id, ruleUpsert(rule, { enabled }))
+    rule.enabled = updated.enabled ?? enabled
+    ElMessage.success(`规则「${rule.name}」已${enabled ? '启用' : '停用'}`)
+  } catch (error) {
+    ElMessage.error(toMessage(error))
+    await loadRules()
+  } finally {
+    togglingId.value = null
+  }
+}
+
+function duplicateRule(rule: AlarmRule): void {
+  openEdit(rule)
+  form.id = null
+  form.version = null
+  form.name = `${rule.name}（副本）`.slice(0, 128)
+  formError.value = null
+  ElMessage.info('已复制规则内容，修改名称后保存即可创建')
+}
+
 function buildParams(): Record<string, unknown> {
   const params: Record<string, unknown> = {}
   if (form.ruleType === 'HIGH') {
@@ -577,6 +706,26 @@ async function saveRule(): Promise<void> {
   }
   if (form.ruleType === 'ROC' && (form.rocThreshold == null || form.rocWindowS == null)) {
     formError.value = '变化率规则需要阈值与时间窗口'
+    return
+  }
+  if (form.ruleType === 'ROC' && (form.rocWindowS ?? 0) < 1) {
+    formError.value = '变化率时间窗口至少为 1 秒'
+    return
+  }
+  if (form.ruleType === 'HIGH' && form.high != null && !Number.isFinite(form.high)) {
+    formError.value = '上限阈值必须是数字'
+    return
+  }
+  if (form.ruleType === 'LOW' && form.low != null && !Number.isFinite(form.low)) {
+    formError.value = '下限阈值必须是数字'
+    return
+  }
+  if (form.deadband != null && form.deadband < 0) {
+    formError.value = '死区不能为负数'
+    return
+  }
+  if (form.durationS != null && form.durationS < 0) {
+    formError.value = '持续时间不能为负数'
     return
   }
   const payload: AlarmRuleUpsert = {

@@ -26,8 +26,15 @@ describe('strategy actions', () => {
         { pointId: '9001', value: '1' },
         { pointId: '', value: '2' },
         { pointId: '9001', value: '3' },
+        { pointId: '0', value: '4' },
       ]),
     ).toEqual([{ pointId: '9001', value: 3 }])
+  })
+
+  it('toActionInputs_shouldKeepSnowflakeIdAsString', () => {
+    expect(toActionInputs([{ pointId: '394740909767393281', value: '1' }])).toEqual([
+      { pointId: '394740909767393281', value: 1 },
+    ])
   })
 
   it('weekdayText_shouldSummarizeCommonRanges', () => {

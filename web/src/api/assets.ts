@@ -23,6 +23,16 @@ export type Channel = AssetsComponents['schemas']['Channel']
 
 export type FieldDevice = AssetsComponents['schemas']['FieldDevice']
 
+/** 网关配置版本与已生效版本（领域不变量 9）。 */
+export interface GatewayConfigStatus {
+  gatewayId: string
+  configVersion: number
+  /** 网关尚未确认过任何配置时为空。 */
+  appliedConfigVersion: number | null
+  consistent: boolean
+  lastAppliedAt?: string | null
+}
+
 export type EquipTemplate = AssetsComponents['schemas']['EquipTemplate']
 
 export type TagDef = AssetsComponents['schemas']['TagDef']
@@ -118,6 +128,11 @@ export const assetApi = {
 
   listChannels(gatewayId: string): Promise<Channel[]> {
     return apiRequest<Channel[]>('/api/v1/channels', { query: { gatewayId } })
+  },
+
+  /** 配置版本 vs 网关已生效版本，用于提示“配置待生效”。 */
+  getGatewayConfigStatus(gatewayId: string): Promise<GatewayConfigStatus> {
+    return apiRequest<GatewayConfigStatus>(`/api/v1/gateways/${gatewayId}/config-status`)
   },
 
   listFieldDevices(channelId?: string): Promise<FieldDevice[]> {
