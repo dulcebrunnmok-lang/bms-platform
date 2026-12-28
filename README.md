@@ -1,5 +1,39 @@
 # BMS Platform：楼控 + 能耗 + 可视化综合平台
 
+## 快速开始
+
+```powershell
+# 起整套服务（Docker Desktop 需已启动）
+docker compose --env-file deploy/compose/.env.local -f deploy/compose/docker-compose.local.yml up -d --wait --wait-timeout 240
+
+# 前端本地开发（可选）
+cd web
+npm install
+npm run dev
+```
+
+访问 <http://localhost:8088>，使用部署方提供的本地管理员账号登录（凭据只放在本地未跟踪配置中，不要写入仓库）。
+
+| 校验项 | 命令 |
+| --- | --- |
+| 前端类型检查与构建 | `cd web; npm run build` |
+| 前端单元测试（基线 26 文件 / 173 项） | `cd web; npm run test` |
+| 后端构建（含 ArchUnit） | `./gradlew build` |
+| 服务状态 | `docker compose -f deploy/compose/docker-compose.local.yml ps` |
+
+## 用 Trae 协作
+
+本仓库已配置为「任何人 + 任何 AI 会话都能直接接手」的模式：
+
+| 入口 | 说明 |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | AI/开发者的统一入口：命令、规则、完成定义、当前状态 |
+| [docs/ai-collaboration.md](docs/ai-collaboration.md) | 上手流程、任务描述模板、模块状态、常见坑、交接检查单 |
+| [.trae/rules/project_rules.md](.trae/rules/project_rules.md) | 强制架构规则与交付验证要求 |
+| [.trae/rules/web_standards.md](.trae/rules/web_standards.md) | 前端页面骨架、列表页清单、交互与权限规范 |
+
+把任务交给 Trae 时，按「目标 / 范围 / 口径 / 验收 / 约束」五段式描述即可，示例见协作指南第 4 节。
+
 ## 文档
 
 | 文档 | 说明 |
@@ -15,6 +49,7 @@
 
 ## 开发方式
 
-- Trae 项目规则位于 [.trae/rules/project_rules.md](.trae/rules/project_rules.md)，编码前必须遵守。
+- Trae 项目规则位于 [.trae/rules/](.trae/rules/)，编码前必须遵守。
 - 按 [docs/tasks/phase1-tasks.md](docs/tasks/phase1-tasks.md) 的顺序**一次只执行一个任务卡**，完成并自测后再进入下一张。
 - 上述文档是唯一依据。**代码与文档不一致时，先改文档，再改代码**，不允许代码先跑偏再回补文档。
+
