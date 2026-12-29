@@ -4,11 +4,17 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 /** 可单独展示的设备类型。 */
 export type EquipmentKind = 'chiller' | 'ahu' | 'heatpump'
 
+export interface EquipmentPart {
+  id: string
+  name: string
+}
+
 export interface EquipmentScene {
   group: THREE.Group
   /** 相机对准的中心与包围半径，用于自适应取景。 */
   center: THREE.Vector3
   radius: number
+  parts: EquipmentPart[]
   update: (elapsed: number) => void
 }
 
@@ -51,6 +57,17 @@ function cyl(
   mesh.castShadow = true
   mesh.receiveShadow = true
   return mesh
+}
+
+/** 给部件打上标识，供三维拾取与参数弹窗使用。 */
+function tagPart<T extends THREE.Object3D>(object: T, id: string, name: string): T {
+  object.traverse((child) => {
+    const mesh = child as THREE.Mesh
+    if (mesh.isMesh === true) {
+      mesh.userData.part = { id, name }
+    }
+  })
+  return object
 }
 
 /** 圆角箱体：工业设备外壳的小倒角能显著提升真实感。 */
@@ -196,7 +213,7 @@ function nameplate(text: string, position: THREE.Vector3, scale = 1): THREE.Spri
 
 /* ------------------------------ 制冷机房 ------------------------------ */
 
-function buildChillerPlant(): EquipmentScene {
+function buildChillerPlant(): Omit<EquipmentScene, 'parts'> {
   const group = new THREE.Group()
   const shell = mat(0xdfe7ef, 0.3, 0.55)
   const shellDark = mat(0x9fb1c2, 0.4, 0.55)
@@ -227,10 +244,18 @@ function buildChillerPlant(): EquipmentScene {
 
   // 供回水干管沿机房两侧布置，带支吊架与端部法兰
   group.add(
-    pipePath([new THREE.Vector3(-16, headerY, supplyZ), new THREE.Vector3(16, headerY, supplyZ)], 0.4, blue),
+    tagPart(
+      pipePath([new THREE.Vector3(-16, headerY, supplyZ), new THREE.Vector3(16, headerY, supplyZ)], 0.4, blue),
+      'supply-header',
+      '供水干管',
+    ),
   )
   group.add(
-    pipePath([new THREE.Vector3(-16, headerY, returnZ), new THREE.Vector3(16, headerY, returnZ)], 0.4, red),
+    tagPart(
+      pipePath([new THREE.Vector3(-16, headerY, returnZ), new THREE.Vector3(16, headerY, returnZ)], 0.4, red),
+      'return-header',
+      '回水干管',
+    ),
   )
   for (let index = 0; index < 7; index += 1) {
     const x = -15 + index * 5
@@ -258,20 +283,20 @@ function buildChillerPlant(): EquipmentScene {
     // 蒸发器筒体与端盖
     const evaporator = cyl(0.95, 0.95, 7.0, shell, item.x, 1.4, chillerZ, 32)
     evaporator.rotation.z = Math.PI / 2
-    group.add(evaporator)
+    group.add(tagPart(evaporator, 'evaporator', '蒸发器'))
     for (const offset of [-3.55, 3.55]) {
       const cap = cyl(1.04, 1.04, 0.26, shellDark, item.x + offset, 1.4, chillerZ, 32)
       cap.rotation.z = Math.PI / 2
-      group.add(cap)
+      group.add(tagPart(cap, 'evaporator', '蒸发器'))
     }
     // 冷凝器筒体
     const condenser = cyl(0.78, 0.78, 6.2, shell, item.x, 2.55, chillerZ, 32)
     condenser.rotation.z = Math.PI / 2
-    group.add(condenser)
+    group.add(tagPart(condenser, 'condenser', '冷凝器'))
     for (const offset of [-3.1, 3.1]) {
       const cap = cyl(0.86, 0.86, 0.22, shellDark, item.x + offset, 2.55, chillerZ, 32)
       cap.rotation.z = Math.PI / 2
-      group.add(cap)
+      group.add(tagPart(cap, 'condenser', '冷凝器'))
     }
     // 支座
     for (const offset of [-2.9, 0, 2.9]) {
@@ -280,13 +305,14 @@ function buildChillerPlant(): EquipmentScene {
     // 压缩机与电机
     const compressor = cyl(0.7, 0.7, 2.0, shellDark, item.x - 1.3, 3.7, chillerZ, 28)
     compressor.rotation.z = Math.PI / 2
-    group.add(compressor)
+    group.add(tagPart(compressor, 'compressor', '压缩机'))
     const motor = cyl(0.48, 0.48, 1.4, steel, item.x - 2.9, 3.7, chillerZ, 24)
     motor.rotation.z = Math.PI / 2
-    group.add(motor)
-    group.add(box(1.6, 1.1, 1.2, shellDark, item.x + 2.4, 3.6, chillerZ))
+    group.add(tagPart(motor, 'compressor', '压缩机'))
+    group.add(tagPart(box(1.6, 1.1, 1.2, shellDark, item.x + 2.4, 3.6, chillerZ), 'compressor', '压缩机'))
     // 机载控制箱与屏幕
-    group.add(roundedBox(1.1, 1.9, 0.6, 0.05, shell, item.x + 4.3, 1.2, chillerZ + 2.4))
+    const cabinet = roundedBox(1.1, 1.9, 0.6, 0.05, shell, item.x + 4.3, 1.2, chillerZ + 2.4)
+    group.add(tagPart(cabinet, 'cabinet', '机组控制箱'))
     group.add(box(0.6, 0.32, 0.05, screen, item.x + 4.3, 1.55, chillerZ + 2.73))
     // 回水干管 → 蒸发器进水口
     group.add(
@@ -324,9 +350,9 @@ function buildChillerPlant(): EquipmentScene {
     { x: 10.5, label: '3# 冷冻水泵（备用）' },
   ]
   for (const [index, pump] of pumps.entries()) {
-    group.add(box(3.6, 0.26, 2.2, dark, pump.x, 0.13, pumpZ))
-    group.add(cyl(0.6, 0.6, 0.85, shell, pump.x, 0.85, pumpZ, 26))
-    group.add(cyl(0.48, 0.48, 1.3, shellDark, pump.x, 1.95, pumpZ, 24))
+    group.add(tagPart(box(3.6, 0.26, 2.2, dark, pump.x, 0.13, pumpZ), 'pump', '冷冻水泵'))
+    group.add(tagPart(cyl(0.6, 0.6, 0.85, shell, pump.x, 0.85, pumpZ, 26), 'pump', '冷冻水泵'))
+    group.add(tagPart(cyl(0.48, 0.48, 1.3, shellDark, pump.x, 1.95, pumpZ, 24), 'pump', '冷冻水泵'))
     group.add(cyl(0.18, 0.18, 0.28, steel, pump.x, 2.75, pumpZ, 16))
     group.add(box(0.66, 0.34, 0.48, yellow, pump.x, 1.4, pumpZ))
     // 吸入口短管、软接头与阀门
@@ -385,7 +411,7 @@ function buildChillerPlant(): EquipmentScene {
   group.add(nameplate('冷冻水泵组（两用一备）', new THREE.Vector3(-7.5, 3.6, pumpZ + 1.8), 0.8))
 
   // 定压补水：膨胀水箱 + 补水泵
-  group.add(cyl(1.1, 1.1, 3.2, shell, 13.6, 1.75, 6.4, 30))
+  group.add(tagPart(cyl(1.1, 1.1, 3.2, shell, 13.6, 1.75, 6.4, 30), 'tank', '膨胀水箱'))
   group.add(cyl(1.2, 1.2, 0.16, steel, 13.6, 3.4, 6.4, 30))
   for (let index = 0; index < 4; index += 1) {
     group.add(
@@ -410,7 +436,7 @@ function buildChillerPlant(): EquipmentScene {
 
   // 机房控制柜
   for (const offset of [0, 1.5]) {
-    group.add(box(1.3, 2.2, 0.7, shell, -13.4, 1.15, -7.2 + offset))
+    group.add(tagPart(box(1.3, 2.2, 0.7, shell, -13.4, 1.15, -7.2 + offset), 'cabinet', '机房控制柜'))
     group.add(box(0.66, 0.38, 0.04, screen, -13.4, 1.6, -7.2 + offset + 0.37))
   }
   group.add(nameplate('机房控制柜', new THREE.Vector3(-13.4, 3.2, -6.5), 0.75))
@@ -447,7 +473,7 @@ function buildChillerPlant(): EquipmentScene {
 
 /* ------------------------------ 组合式空调机组 ------------------------------ */
 
-function buildAhu(): EquipmentScene {
+function buildAhu(): Omit<EquipmentScene, 'parts'> {
   const group = new THREE.Group()
   const casing = mat(0xe4ebf2, 0.35, 0.45)
   const panel = mat(0xc6d2de, 0.4, 0.42)
@@ -493,12 +519,26 @@ function buildAhu(): EquipmentScene {
   let cursor = -totalLength / 2
   const sectionCenters: number[] = []
   const fanGroups: THREE.Group[] = []
+  const sectionIds = [
+    'section-mixing',
+    'section-filter',
+    'section-coil',
+    'section-heat',
+    'section-fan',
+    'section-outlet',
+  ]
   for (const [index, section] of sections.entries()) {
     const centerX = cursor + section.length / 2
     sectionCenters.push(centerX)
     const sectionMat = mat(section.color, 0.42, 0.35)
     // 段体：圆角箱体 + 段间框架
-    group.add(roundedBox(section.length - 0.12, height, depth, 0.07, sectionMat, centerX, y, 0))
+    group.add(
+      tagPart(
+        roundedBox(section.length - 0.12, height, depth, 0.07, sectionMat, centerX, y, 0),
+        sectionIds[index] ?? 'section-outlet',
+        section.name,
+      ),
+    )
     for (const cz of [-depth / 2, depth / 2]) {
       group.add(box(0.14, height, 0.14, steel, cursor, y, cz))
       group.add(box(0.14, height, 0.14, steel, cursor + section.length, y, cz))
@@ -590,16 +630,18 @@ function buildAhu(): EquipmentScene {
 
   // 出风管：方变圆 + 弯头
   const ductX = totalLength / 2 - 1.0
-  group.add(box(2.0, 2.2, 2.4, casing, ductX, y + 3.0, 0))
-  group.add(box(1.9, 1.4, 2.2, casing, ductX, y + 4.6, 0))
-  const roundDuct = cyl(0.9, 0.9, 3.4, casing, ductX, y + 6.4, 0, 28)
+  group.add(tagPart(box(2.0, 2.2, 2.4, casing, ductX, y + 3.0, 0), 'duct', '出风管'))
+  group.add(tagPart(box(1.9, 1.4, 2.2, casing, ductX, y + 4.6, 0), 'duct', '出风管'))
+  const roundDuct = tagPart(cyl(0.9, 0.9, 3.4, casing, ductX, y + 6.4, 0, 28), 'duct', '出风管')
   group.add(roundDuct)
   for (let index = 0; index < 4; index += 1) {
     group.add(box(2.05, 0.08, 2.45, steel, ductX, y + 2.2 + index * 0.5, 0))
   }
 
   // 控制柜、屏幕与铭牌
-  group.add(box(1.5, 2.2, 0.7, panel, -totalLength / 2 - 0.9, 1.35, depth / 2 + 0.5))
+  group.add(
+    tagPart(box(1.5, 2.2, 0.7, panel, -totalLength / 2 - 0.9, 1.35, depth / 2 + 0.5), 'ahu-panel', '机组控制柜'),
+  )
   group.add(box(0.72, 0.44, 0.05, screen, -totalLength / 2 - 0.9, 1.75, depth / 2 + 0.86))
   group.add(nameplate('组合式空调机组 AHU-1', new THREE.Vector3(0, y + height / 2 + 2.0, -depth / 2), 1.2))
   group.add(box(0.9, 0.4, 0.03, yellow, -totalLength / 2 + 1.2, y + 1.3, depth / 2 + 0.07))
@@ -618,7 +660,7 @@ function buildAhu(): EquipmentScene {
 
 /* ------------------------------ 风冷热泵系统 ------------------------------ */
 
-function buildHeatPump(): EquipmentScene {
+function buildHeatPump(): Omit<EquipmentScene, 'parts'> {
   const group = new THREE.Group()
   const shell = mat(0xdbe4ec, 0.34, 0.5)
   const steel = mat(0x97a6b6, 0.3, 0.9)
@@ -666,7 +708,7 @@ function buildHeatPump(): EquipmentScene {
       for (const ex of [-4.7, 4.7]) {
         coil.add(box(0.12, 3.3, 0.22, shell, ex, 0, 0))
       }
-      group.add(coil)
+      group.add(tagPart(coil, 'hp-coil', 'V 型翅片盘管'))
     }
     // 顶部承板与导流圈
     group.add(box(9.9, 0.18, 4.6, shell, unit.x, 3.35, unit.z))
@@ -691,12 +733,12 @@ function buildHeatPump(): EquipmentScene {
         blade.rotation.x = 0.32
         fan.add(blade)
       }
-      group.add(fan)
+      group.add(tagPart(fan, 'hp-fan', '轴流风机'))
       fans.push({ group: fan, speed: 1.6 + fans.length * 0.35 })
     }
     // 压缩机腔、电控箱与冷媒管
-    group.add(box(2.6, 1.3, 2.0, dark, unit.x - 3.0, 0.95, unit.z))
-    group.add(box(1.5, 1.8, 0.6, shell, unit.x + 4.2, 1.2, unit.z + 2.2))
+    group.add(tagPart(box(2.6, 1.3, 2.0, dark, unit.x - 3.0, 0.95, unit.z), 'hp-compressor', '涡旋压缩机'))
+    group.add(tagPart(box(1.5, 1.8, 0.6, shell, unit.x + 4.2, 1.2, unit.z + 2.2), 'hp-panel', '机组电控箱'))
     group.add(box(0.7, 0.4, 0.04, screen, unit.x + 4.2, 1.55, unit.z + 2.53))
     group.add(pipePath([
       new THREE.Vector3(unit.x - 4.8, 1.2, unit.z),
@@ -710,7 +752,7 @@ function buildHeatPump(): EquipmentScene {
 
   // 水力模块：缓冲水箱、两台循环泵、膨胀罐、管路
   const tankX = 12.4
-  group.add(cyl(1.5, 1.5, 4.6, insulation, tankX, 2.4, -5.0, 32))
+  group.add(tagPart(cyl(1.5, 1.5, 4.6, insulation, tankX, 2.4, -5.0, 32), 'hp-tank', '缓冲水箱'))
   group.add(cyl(1.6, 1.6, 0.18, steel, tankX, 4.75, -5.0, 32))
   group.add(cyl(0.32, 0.32, 0.5, steel, tankX, 5.1, -5.0, 18))
   for (const [lx, lz] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) {
@@ -721,9 +763,9 @@ function buildHeatPump(): EquipmentScene {
   const pumpPositions = [6.6, 9.4]
   for (const [index, px] of pumpPositions.entries()) {
     const pz = 3.6
-    group.add(box(2.8, 0.24, 1.8, dark, px, 0.12, pz))
-    group.add(cyl(0.5, 0.5, 0.8, shell, px, 0.72, pz, 24))
-    group.add(cyl(0.4, 0.4, 1.1, steel, px, 1.6, pz, 22))
+    group.add(tagPart(box(2.8, 0.24, 1.8, dark, px, 0.12, pz), 'hp-pump', '循环水泵'))
+    group.add(tagPart(cyl(0.5, 0.5, 0.8, shell, px, 0.72, pz, 24), 'hp-pump', '循环水泵'))
+    group.add(tagPart(cyl(0.4, 0.4, 1.1, steel, px, 1.6, pz, 22), 'hp-pump', '循环水泵'))
     group.add(box(0.6, 0.3, 0.44, yellow, px, 1.08, pz))
     group.add(pipePath([new THREE.Vector3(px - 1.5, 0.75, pz), new THREE.Vector3(px - 0.4, 0.75, pz)], 0.2, insulation))
     group.add(pipePath([new THREE.Vector3(px, 0.9, pz), new THREE.Vector3(px, 2.2, pz)], 0.2, insulation))
@@ -735,7 +777,7 @@ function buildHeatPump(): EquipmentScene {
   const vessel = new THREE.Mesh(new THREE.SphereGeometry(0.95, 26, 20), green)
   vessel.position.set(14.6, 1.5, 2.6)
   vessel.castShadow = true
-  group.add(vessel)
+  group.add(tagPart(vessel, 'hp-vessel', '膨胀罐'))
   group.add(cyl(0.16, 0.16, 1.2, steel, 14.6, 0.6, 2.6, 14))
   group.add(nameplate('膨胀罐', new THREE.Vector3(14.6, 3.0, 2.6), 0.65))
 
@@ -769,11 +811,19 @@ function buildHeatPump(): EquipmentScene {
 }
 
 export function buildEquipment(kind: EquipmentKind): EquipmentScene {
-  if (kind === 'ahu') {
-    return buildAhu()
-  }
-  if (kind === 'heatpump') {
-    return buildHeatPump()
-  }
-  return buildChillerPlant()
+  const scene = kind === 'ahu' ? buildAhu() : kind === 'heatpump' ? buildHeatPump() : buildChillerPlant()
+  return { ...scene, parts: collectParts(scene.group) }
 }
+
+/** 汇总模型里已标注的可选部件，供交互列表使用。 */
+function collectParts(group: THREE.Group): EquipmentPart[] {
+  const found = new Map<string, string>()
+  group.traverse((child) => {
+    const part = (child as THREE.Mesh).userData.part as EquipmentPart | undefined
+    if (part != null && !found.has(part.id)) {
+      found.set(part.id, part.name)
+    }
+  })
+  return [...found.entries()].map(([id, name]) => ({ id, name }))
+}
+

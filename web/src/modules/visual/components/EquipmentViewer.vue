@@ -11,12 +11,17 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
-import { buildEquipment, type EquipmentKind, type EquipmentScene } from '../three/equipment'
+import { buildEquipment, type EquipmentKind, type EquipmentPart, type EquipmentScene } from '../three/equipment'
 import { loadEquipmentAsset } from '../three/gltfAssets'
 
 const props = defineProps<{
   kind: EquipmentKind
   autoRotate?: boolean
+}>()
+
+const emit = defineEmits<{
+  (event: 'select', payload: { id: string; name: string } | null): void
+  (event: 'parts', payload: EquipmentPart[]): void
 }>()
 
 const hostEl = ref<HTMLDivElement | null>(null)
@@ -36,6 +41,23 @@ let observer: ResizeObserver | null = null
 let frameHandle: number | null = null
 
 let clock: THREE.Clock | null = null
+
+let raycaster: THREE.Raycaster | null = null
+
+const pointer = new THREE.Vector2()
+
+let hoverMesh: THREE.Mesh | null = null
+
+let selectedMesh: THREE.Mesh | null = null
+
+let pointerDownX = 0
+
+let pointerDownY = 0
+
+let cameraGoal: { position: THREE.Vector3; target: THREE.Vector3 } | null = null
+
+/** 高亮时使用材质副本，避免共享材质导致整台设备一起变色。 */
+const storedMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>()
 
 onMounted(() => {
   init()
@@ -152,8 +174,13 @@ function init(): void {
 
   current = buildEquipment(props.kind)
   scene.add(current.group)
+  emit('parts', current.parts)
 
   clock = new THREE.Clock()
+  raycaster = new THREE.Raycaster()
+  renderer.domElement.addEventListener('pointermove', onPointerMove)
+  renderer.domElement.addEventListener('pointerdown', onPointerDown)
+  renderer.domElement.addEventListener('click', onClick)
   fit()
   animate()
   void tryAttachAsset()
@@ -185,9 +212,11 @@ async function tryAttachAsset(): Promise<void> {
     group: asset.scene,
     center,
     radius: Math.max(size.x, size.y, size.z) * 0.62,
+    parts: [],
     update: () => mixer?.update(1 / 60),
   }
   scene.add(asset.scene)
+  emit('parts', [])
   fit()
 }
 
@@ -204,6 +233,151 @@ function disposeObject(object: THREE.Object3D): void {
       material.dispose()
     }
   })
+}
+
+/** 按部件 ID 选中并聚焦，供部件快捷列表调用。 */
+function focusPart(partId: string): void {
+  if (current == null) {
+    return
+  }
+  let target: THREE.Mesh | null = null
+  current.group.traverse((child) => {
+    if (target != null) {
+      return
+    }
+    const mesh = child as THREE.Mesh
+    const part = mesh.userData.part as EquipmentPart | undefined
+    if (part != null && part.id === partId) {
+      target = mesh
+    }
+  })
+  const mesh = target as THREE.Mesh | null
+  if (mesh == null) {
+    return
+  }
+  selectedMesh = mesh
+  refreshHighlights()
+  focusOn(mesh)
+  const part = mesh.userData.part as EquipmentPart
+  emit('select', { id: part.id, name: part.name })
+}
+
+defineExpose({ focusPart })
+
+function onPointerMove(event: PointerEvent): void {
+  const mesh = pick(event)
+  if (mesh === hoverMesh) {
+    return
+  }
+  hoverMesh = mesh
+  if (renderer != null) {
+    renderer.domElement.style.cursor = mesh == null ? 'grab' : 'pointer'
+  }
+  refreshHighlights()
+}
+
+function onPointerDown(event: PointerEvent): void {
+  pointerDownX = event.clientX
+  pointerDownY = event.clientY
+}
+
+function onClick(event: MouseEvent): void {
+  // 拖拽旋转不触发选中
+  if (Math.abs(event.clientX - pointerDownX) > 5 || Math.abs(event.clientY - pointerDownY) > 5) {
+    return
+  }
+  const mesh = pick(event)
+  if (mesh == null) {
+    if (selectedMesh != null) {
+      selectedMesh = null
+      refreshHighlights()
+    }
+    emit('select', null)
+    return
+  }
+  selectedMesh = mesh
+  refreshHighlights()
+  focusOn(mesh)
+  const part = mesh.userData.part as { id: string; name: string } | undefined
+  emit('select', part == null ? null : { id: part.id, name: part.name })
+}
+
+/** 射线拾取：只识别带 part 标识的部件网格。 */
+function pick(event: MouseEvent): THREE.Mesh | null {
+  const host = hostEl.value
+  if (host == null || camera == null || raycaster == null || scene == null) {
+    return null
+  }
+  const rect = host.getBoundingClientRect()
+  pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+  pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+  raycaster.setFromCamera(pointer, camera)
+  const hits = raycaster.intersectObjects(scene.children, true)
+  for (const hit of hits) {
+    const mesh = hit.object as THREE.Mesh
+    if (mesh.userData.part != null) {
+      return mesh
+    }
+  }
+  return null
+}
+
+function tintMaterial(source: THREE.Material | THREE.Material[], intensity: number): THREE.Material | THREE.Material[] {
+  if (Array.isArray(source)) {
+    return source.map((item) => tintMaterial(item, intensity) as THREE.Material)
+  }
+  const clone = source.clone() as THREE.MeshStandardMaterial
+  if (clone.emissive != null) {
+    clone.emissive = new THREE.Color(0x38bdf8)
+    clone.emissiveIntensity = intensity
+  }
+  return clone
+}
+
+function refreshHighlights(): void {
+  for (const mesh of [...storedMaterials.keys()]) {
+    if (mesh !== hoverMesh && mesh !== selectedMesh) {
+      const original = storedMaterials.get(mesh)
+      if (original != null) {
+        mesh.material = original
+      }
+      storedMaterials.delete(mesh)
+    }
+  }
+  if (selectedMesh != null) {
+    if (!storedMaterials.has(selectedMesh)) {
+      storedMaterials.set(selectedMesh, selectedMesh.material)
+    }
+    const base = storedMaterials.get(selectedMesh)
+    if (base != null) {
+      selectedMesh.material = tintMaterial(base, 0.55)
+    }
+  }
+  if (hoverMesh != null && hoverMesh !== selectedMesh) {
+    if (!storedMaterials.has(hoverMesh)) {
+      storedMaterials.set(hoverMesh, hoverMesh.material)
+    }
+    const base = storedMaterials.get(hoverMesh)
+    if (base != null) {
+      hoverMesh.material = tintMaterial(base, 0.28)
+    }
+  }
+}
+
+/** 点击部件后相机推近到该部件。 */
+function focusOn(mesh: THREE.Mesh): void {
+  if (camera == null) {
+    return
+  }
+  const box = new THREE.Box3().setFromObject(mesh)
+  const center = box.getCenter(new THREE.Vector3())
+  const size = box.getSize(new THREE.Vector3()).length()
+  const distance = Math.max(16, size * 2.2)
+  const direction = new THREE.Vector3(0.42, 0.88, 0.48).normalize()
+  cameraGoal = {
+    position: center.clone().add(direction.multiplyScalar(distance)),
+    target: center,
+  }
 }
 
 function fit(): void {
@@ -228,6 +402,13 @@ function animate(): void {
   if (renderer == null || scene == null || camera == null) {
     return
   }
+  if (cameraGoal != null && controls != null) {
+    camera.position.lerp(cameraGoal.position, 0.12)
+    controls.target.lerp(cameraGoal.target, 0.12)
+    if (camera.position.distanceTo(cameraGoal.position) < 0.2) {
+      cameraGoal = null
+    }
+  }
   controls?.update()
   current?.update(clock?.getElapsedTime() ?? 0)
   renderer.render(scene, camera)
@@ -250,6 +431,16 @@ function dispose(): void {
     cancelAnimationFrame(frameHandle)
     frameHandle = null
   }
+  if (renderer != null) {
+    renderer.domElement.removeEventListener('pointermove', onPointerMove)
+    renderer.domElement.removeEventListener('pointerdown', onPointerDown)
+    renderer.domElement.removeEventListener('click', onClick)
+  }
+  hoverMesh = null
+  selectedMesh = null
+  cameraGoal = null
+  raycaster = null
+  storedMaterials.clear()
   observer?.disconnect()
   observer = null
   controls?.dispose()

@@ -23,11 +23,48 @@
 
     <div class="equip">
       <section class="equip-viewer">
-        <EquipmentViewer :kind="kind" :auto-rotate="autoRotate" />
+        <EquipmentViewer
+          ref="viewerRef"
+          :kind="kind"
+          :auto-rotate="autoRotate"
+          @select="onPartSelect"
+          @parts="onParts"
+        />
         <div class="viewer-tag">
           <el-tag size="small" effect="dark" type="info">{{ current.title }}</el-tag>
-          <span class="viewer-desc">{{ current.desc }}</span>
+          <span class="viewer-desc">{{ current.desc }} · 点击部件查看参数</span>
         </div>
+
+        <div v-if="parts.length > 0" class="part-chips">
+          <button
+            v-for="part in parts"
+            :key="part.id"
+            type="button"
+            class="part-chip"
+            :class="{ active: selectedPart?.id === part.id }"
+            @click="selectPartChip(part.id)"
+          >
+            {{ part.name }}
+          </button>
+        </div>
+
+        <transition name="fade">
+          <div v-if="partInfo != null" class="part-card">
+            <header class="part-head">
+              <span class="part-dot"></span>
+              <h4>{{ selectedPart?.name }}</h4>
+              <el-button link size="small" @click="clearPart">关闭</el-button>
+            </header>
+            <ul class="part-rows">
+              <li v-for="row in partMetrics" :key="row.label">
+                <span>{{ row.label }}</span>
+                <strong>
+                  {{ row.value }}<i>{{ row.unit }}</i>
+                </strong>
+              </li>
+            </ul>
+          </div>
+        </transition>
       </section>
 
       <aside class="equip-panel">
@@ -64,11 +101,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import EquipmentViewer from '../components/EquipmentViewer.vue'
-import type { EquipmentKind } from '../three/equipment'
+import type { EquipmentKind, EquipmentPart } from '../three/equipment'
 
 interface MetricConfig {
   key: string
@@ -155,7 +192,204 @@ const PROFILES: Record<EquipmentKind, EquipmentProfile> = {
   },
 }
 
+interface PartMetricConfig {
+  label: string
+  unit: string
+  base: number
+  amplitude: number
+  digits: number
+  /** 状态类参数直接显示文本。 */
+  text?: string
+}
+
+interface PartProfile {
+  metrics: PartMetricConfig[]
+}
+
+/** 部件参数：键与 three.js 模型里 userData.part.id 对应。 */
+const PART_PROFILES: Record<EquipmentKind, Record<string, PartProfile>> = {
+  chiller: {
+    evaporator: {
+      metrics: [
+        { label: '冷冻水进水温度', unit: '℃', base: 12.4, amplitude: 0.3, digits: 1 },
+        { label: '冷冻水出水温度', unit: '℃', base: 7.2, amplitude: 0.3, digits: 1 },
+        { label: '蒸发温度', unit: '℃', base: 4.6, amplitude: 0.4, digits: 1 },
+        { label: '趋近温度', unit: '℃', base: 1.1, amplitude: 0.2, digits: 1 },
+      ],
+    },
+    condenser: {
+      metrics: [
+        { label: '冷却水进水温度', unit: '℃', base: 30.2, amplitude: 0.5, digits: 1 },
+        { label: '冷却水出水温度', unit: '℃', base: 35.6, amplitude: 0.4, digits: 1 },
+        { label: '冷凝温度', unit: '℃', base: 38.4, amplitude: 0.5, digits: 1 },
+        { label: '趋近温度', unit: '℃', base: 1.6, amplitude: 0.2, digits: 1 },
+      ],
+    },
+    compressor: {
+      metrics: [
+        { label: '运行电流比', unit: '%', base: 82, amplitude: 4, digits: 0 },
+        { label: '导叶开度', unit: '%', base: 64, amplitude: 6, digits: 0 },
+        { label: '振动速度', unit: 'mm/s', base: 2.1, amplitude: 0.3, digits: 1 },
+        { label: '油温', unit: '℃', base: 46, amplitude: 1.5, digits: 0 },
+      ],
+    },
+    pump: {
+      metrics: [
+        { label: '流量', unit: 'm³/h', base: 168, amplitude: 6, digits: 0 },
+        { label: '扬程', unit: 'm', base: 32, amplitude: 1.5, digits: 1 },
+        { label: '运行电流', unit: 'A', base: 42, amplitude: 2, digits: 1 },
+        { label: '运行频率', unit: 'Hz', base: 45, amplitude: 1.5, digits: 1 },
+      ],
+    },
+    'supply-header': {
+      metrics: [
+        { label: '供水温度', unit: '℃', base: 7.2, amplitude: 0.3, digits: 1 },
+        { label: '供水压力', unit: 'MPa', base: 0.62, amplitude: 0.03, digits: 2 },
+        { label: '系统流量', unit: 'm³/h', base: 336, amplitude: 8, digits: 0 },
+      ],
+    },
+    'return-header': {
+      metrics: [
+        { label: '回水温度', unit: '℃', base: 12.4, amplitude: 0.3, digits: 1 },
+        { label: '回水压力', unit: 'MPa', base: 0.53, amplitude: 0.03, digits: 2 },
+        { label: '供回水压差', unit: 'kPa', base: 86, amplitude: 4, digits: 0 },
+      ],
+    },
+    tank: {
+      metrics: [
+        { label: '液位', unit: '%', base: 68, amplitude: 4, digits: 0 },
+        { label: '补水压力', unit: 'MPa', base: 0.28, amplitude: 0.02, digits: 2 },
+        { label: '补水量', unit: 'm³/h', base: 2.4, amplitude: 0.6, digits: 1 },
+      ],
+    },
+    cabinet: {
+      metrics: [
+        { label: '运行台数', unit: '台', base: 2, amplitude: 0, digits: 0 },
+        { label: '活动报警', unit: '条', base: 0, amplitude: 0, digits: 0 },
+        { label: '机组负荷率', unit: '%', base: 72, amplitude: 5, digits: 0 },
+      ],
+    },
+  },
+  ahu: {
+    'section-mixing': {
+      metrics: [
+        { label: '新风阀开度', unit: '%', base: 62, amplitude: 6, digits: 0 },
+        { label: '回风阀开度', unit: '%', base: 38, amplitude: 6, digits: 0 },
+        { label: '混合温度', unit: '℃', base: 26.1, amplitude: 0.5, digits: 1 },
+      ],
+    },
+    'section-filter': {
+      metrics: [
+        { label: '初效压差', unit: 'Pa', base: 68, amplitude: 5, digits: 0 },
+        { label: '中效压差', unit: 'Pa', base: 126, amplitude: 8, digits: 0 },
+        { label: '滤网状态', unit: '', base: 0, amplitude: 0, digits: 0, text: '正常' },
+      ],
+    },
+    'section-coil': {
+      metrics: [
+        { label: '冷冻水进水', unit: '℃', base: 7.2, amplitude: 0.3, digits: 1 },
+        { label: '冷冻水出水', unit: '℃', base: 12.4, amplitude: 0.3, digits: 1 },
+        { label: '出风温度', unit: '℃', base: 18.2, amplitude: 0.5, digits: 1 },
+        { label: '冷水阀开度', unit: '%', base: 58, amplitude: 8, digits: 0 },
+      ],
+    },
+    'section-heat': {
+      metrics: [
+        { label: '加热阀开度', unit: '%', base: 0, amplitude: 0, digits: 0 },
+        { label: '加湿阀开度', unit: '%', base: 35, amplitude: 6, digits: 0 },
+        { label: '送风相对湿度', unit: '%', base: 52, amplitude: 3, digits: 0 },
+      ],
+    },
+    'section-fan': {
+      metrics: [
+        { label: '风机频率', unit: 'Hz', base: 42, amplitude: 2.4, digits: 1 },
+        { label: '转速', unit: 'rpm', base: 1180, amplitude: 30, digits: 0 },
+        { label: '运行电流', unit: 'A', base: 38, amplitude: 2, digits: 1 },
+        { label: '振动速度', unit: 'mm/s', base: 1.8, amplitude: 0.3, digits: 1 },
+      ],
+    },
+    'section-outlet': {
+      metrics: [
+        { label: '送风量', unit: 'm³/h', base: 12000, amplitude: 320, digits: 0 },
+        { label: '机外静压', unit: 'Pa', base: 620, amplitude: 20, digits: 0 },
+      ],
+    },
+    duct: {
+      metrics: [
+        { label: '管内风速', unit: 'm/s', base: 8.6, amplitude: 0.4, digits: 1 },
+        { label: '静压', unit: 'Pa', base: 620, amplitude: 20, digits: 0 },
+      ],
+    },
+    'ahu-panel': {
+      metrics: [
+        { label: '运行模式', unit: '', base: 0, amplitude: 0, digits: 0, text: '自动' },
+        { label: '活动报警', unit: '条', base: 0, amplitude: 0, digits: 0 },
+      ],
+    },
+  },
+  heatpump: {
+    'hp-coil': {
+      metrics: [
+        { label: '翅片温度', unit: '℃', base: 6.2, amplitude: 0.6, digits: 1 },
+        { label: '环境温度', unit: '℃', base: 7.5, amplitude: 1.2, digits: 1 },
+        { label: '除霜状态', unit: '', base: 0, amplitude: 0, digits: 0, text: '待机' },
+      ],
+    },
+    'hp-fan': {
+      metrics: [
+        { label: '风机转速', unit: 'rpm', base: 720, amplitude: 25, digits: 0 },
+        { label: '运行电流', unit: 'A', base: 3.2, amplitude: 0.4, digits: 1 },
+      ],
+    },
+    'hp-compressor': {
+      metrics: [
+        { label: '压缩机频率', unit: 'Hz', base: 68, amplitude: 4, digits: 0 },
+        { label: '排气温度', unit: '℃', base: 78, amplitude: 3, digits: 0 },
+        { label: '吸气压力', unit: 'MPa', base: 0.52, amplitude: 0.04, digits: 2 },
+      ],
+    },
+    'hp-panel': {
+      metrics: [
+        { label: '活动报警', unit: '条', base: 0, amplitude: 0, digits: 0 },
+        { label: '运行台数', unit: '台', base: 2, amplitude: 0, digits: 0 },
+      ],
+    },
+    'hp-tank': {
+      metrics: [
+        { label: '出水温度', unit: '℃', base: 45.2, amplitude: 0.8, digits: 1 },
+        { label: '回水温度', unit: '℃', base: 40.1, amplitude: 0.6, digits: 1 },
+        { label: '水箱液位', unit: '%', base: 72, amplitude: 4, digits: 0 },
+      ],
+    },
+    'hp-pump': {
+      metrics: [
+        { label: '流量', unit: 'm³/h', base: 96, amplitude: 5, digits: 0 },
+        { label: '扬程', unit: 'm', base: 28, amplitude: 1.5, digits: 1 },
+        { label: '运行频率', unit: 'Hz', base: 43, amplitude: 2, digits: 1 },
+      ],
+    },
+    'hp-vessel': {
+      metrics: [
+        { label: '预充压力', unit: 'MPa', base: 0.25, amplitude: 0, digits: 2 },
+        { label: '当前压力', unit: 'MPa', base: 0.31, amplitude: 0.02, digits: 2 },
+      ],
+    },
+  },
+}
+
 const router = useRouter()
+
+const viewerRef = ref<InstanceType<typeof EquipmentViewer> | null>(null)
+
+const parts = ref<EquipmentPart[]>([])
+
+function onParts(list: EquipmentPart[]): void {
+  parts.value = list
+}
+
+function selectPartChip(partId: string): void {
+  viewerRef.value?.focusPart(partId)
+}
 
 const kind = ref<EquipmentKind>('chiller')
 
@@ -173,6 +407,46 @@ onBeforeUnmount(() => {
 
 const current = computed(() => PROFILES[kind.value])
 
+const selectedPart = ref<{ id: string; name: string } | null>(null)
+
+const partInfo = computed(() => {
+  const part = selectedPart.value
+  if (part == null) {
+    return null
+  }
+  return PART_PROFILES[kind.value][part.id] ?? null
+})
+
+const partMetrics = computed(() => {
+  const info = partInfo.value
+  if (info == null) {
+    return []
+  }
+  return info.metrics.map((metric) => {
+    if (metric.text != null) {
+      return { label: metric.label, unit: '', value: metric.text }
+    }
+    const wave = metric.amplitude === 0 ? 0 : Math.sin((tick.value + metric.base) / 3.2)
+    return {
+      label: metric.label,
+      unit: metric.unit,
+      value: (metric.base + wave * metric.amplitude).toFixed(metric.digits),
+    }
+  })
+})
+
+function onPartSelect(payload: { id: string; name: string } | null): void {
+  selectedPart.value = payload
+}
+
+function clearPart(): void {
+  selectedPart.value = null
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
 const metrics = computed(() =>
   current.value.metrics.map((metric) => {
     const wave = Math.sin((tick.value + metric.base) / 3.4)
@@ -188,9 +462,9 @@ const metrics = computed(() =>
   }),
 )
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
-}
+watch(kind, () => {
+  selectedPart.value = null
+})
 </script>
 
 <style scoped>
@@ -228,6 +502,121 @@ function clamp(value: number, min: number, max: number): number {
   color: #7f8ea3;
   font-size: 12px;
   line-height: 1.5;
+}
+
+.part-chips {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 62%;
+}
+
+.part-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 30, 48, 0.78);
+  color: #cbd5e1;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.part-chip:hover {
+  border-color: rgba(56, 189, 248, 0.7);
+  color: #e2e8f0;
+}
+
+.part-chip.active {
+  border-color: #22d3ee;
+  background: rgba(34, 211, 238, 0.18);
+  color: #e0f7ff;
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.35);
+}
+
+.part-card {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  width: 258px;
+  padding: 10px 12px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(9, 20, 34, 0.92);
+  box-shadow: 0 12px 32px rgba(2, 8, 18, 0.6);
+  backdrop-filter: blur(6px);
+}
+
+.part-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.part-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22d3ee;
+  box-shadow: 0 0 8px #22d3ee;
+}
+
+.part-head h4 {
+  flex: 1;
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.part-rows {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.part-rows li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.part-rows strong {
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.part-rows i {
+  margin-left: 2px;
+  color: #7f8ea3;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 400;
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
 }
 
 .equip-panel {
