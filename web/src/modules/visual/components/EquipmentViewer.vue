@@ -17,6 +17,8 @@ import { loadEquipmentAsset } from '../three/gltfAssets'
 const props = defineProps<{
   kind: EquipmentKind
   autoRotate?: boolean
+  /** 设备运行状态（新风阀开度、冷水阀开度、报警、启停等），用于驱动模型动画。 */
+  state?: Record<string, number | boolean>
 }>()
 
 const emit = defineEmits<{
@@ -82,6 +84,16 @@ watch(
       controls.autoRotate = value === true
     }
   },
+)
+
+watch(
+  () => props.state,
+  (value) => {
+    if (value != null) {
+      current?.setState?.(value)
+    }
+  },
+  { deep: true },
 )
 
 function init(): void {
@@ -174,6 +186,9 @@ function init(): void {
 
   current = buildEquipment(props.kind)
   scene.add(current.group)
+  if (props.state != null) {
+    current.setState?.(props.state)
+  }
   emit('parts', current.parts)
 
   clock = new THREE.Clock()

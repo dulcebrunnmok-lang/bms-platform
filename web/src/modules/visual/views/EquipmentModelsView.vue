@@ -27,6 +27,7 @@
           ref="viewerRef"
           :kind="kind"
           :auto-rotate="autoRotate"
+          :state="kind === 'ahu' ? ahuState : undefined"
           @select="onPartSelect"
           @parts="onParts"
         />
@@ -90,6 +91,65 @@
           <li v-for="part in current.parts" :key="part">{{ part }}</li>
         </ul>
 
+        <template v-if="kind === 'ahu'">
+          <h4 class="panel-sub">运行控制（联动模型动画）</h4>
+          <div class="ctrl-list">
+            <div class="ctrl-row">
+              <span>新风阀</span>
+              <el-switch v-model="freshOpen" size="small" />
+              <em :class="freshOpen ? 'is-on' : 'is-off'">{{ freshOpen ? '开 65%' : '关闭' }}</em>
+            </div>
+            <div class="ctrl-block">
+              <div class="ctrl-head">
+                <span>表冷器冷水阀开度</span>
+                <em>{{ ahuState.coilValve }}%</em>
+              </div>
+              <el-slider
+                v-model="ahuState.coilValve"
+                :min="0"
+                :max="100"
+                :show-tooltip="false"
+                size="small"
+              />
+            </div>
+            <div class="ctrl-row">
+              <span>过滤网压差开关</span>
+              <el-switch v-model="ahuState.filterAlarm" size="small" />
+              <em :class="ahuState.filterAlarm ? 'is-alarm' : 'is-on'">
+                {{ ahuState.filterAlarm ? '报警' : '正常' }}
+              </em>
+            </div>
+            <div class="ctrl-row">
+              <span>电加热</span>
+              <el-switch v-model="ahuState.heaterOn" size="small" />
+              <em :class="ahuState.heaterOn ? 'is-heat' : 'is-off'">
+                {{ ahuState.heaterOn ? '运行' : '停止' }}
+              </em>
+            </div>
+            <div class="ctrl-row">
+              <span>送风机</span>
+              <el-switch v-model="ahuState.fanOn" size="small" />
+              <em :class="ahuState.fanOn ? 'is-on' : 'is-off'">
+                {{ ahuState.fanOn ? '运行' : '停止' }}
+              </em>
+            </div>
+            <div class="ctrl-block">
+              <div class="ctrl-head">
+                <span>送风机频率</span>
+                <em>{{ ahuState.fanSpeed }} Hz</em>
+              </div>
+              <el-slider
+                v-model="ahuState.fanSpeed"
+                :min="20"
+                :max="50"
+                :show-tooltip="false"
+                size="small"
+                :disabled="!ahuState.fanOn"
+              />
+            </div>
+          </div>
+        </template>
+
         <p class="panel-note">
           当前为内置精细建模，参数为模拟值。把专业模型放到
           <code>web/public/models/equipment/{chiller | ahu | heatpump}.glb</code>
@@ -101,7 +161,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import EquipmentViewer from '../components/EquipmentViewer.vue'
@@ -150,18 +210,18 @@ const PROFILES: Record<EquipmentKind, EquipmentProfile> = {
   },
   ahu: {
     title: '组合式空调机组',
-    desc: '新风 / 混合 / 过滤 / 表冷 / 加热 / 加湿 / 风机 / 消声 / 出风九段式箱体，剖视展示内部构件与运行动画',
+    desc: '九段式剖视箱体，新风阀 / 冷水阀 / 过滤压差报警 / 电加热 / 送风机运行动画与右侧控制联动',
     status: '运行中',
     statusType: 'success',
     parts: [
-      '新风段：防雨百叶 + 对开多叶调节阀（开度动画）',
-      '混合段：回风入口 + 回风阀 + 混合挡板',
-      '过滤段：初效板式 + 中效袋式过滤器 + 压差表',
-      '表冷段：铜管铝翅片盘管 + 凝水盘 + 挡水板',
-      '加热段：热水盘管 + 电动调节阀',
+      '新风段：防雨百叶 + 对开多叶调节阀（开关动画）',
+      '混合段：回风入口 + 回风阀（与新风阀反向联动）',
+      '过滤段：初效板式 + 中效袋式 + 压差表与压差开关报警灯',
+      '表冷段：铜管铝翅片盘管 + 凝水盘 + 挡水板 + 冷水阀（开度指示）',
+      '电加热段：翅片电热管 + 接线盒 + 高温保护（启停发红）',
       '加湿段：干蒸汽喷管 + 蒸汽扩散动画',
-      '风机段：双进风离心叶轮 + 电机 + 减振基础',
-      '消声段：五片阻性消声片；出风段：均流格栅 + 出风阀',
+      '风机段：双进风离心叶轮 + 电机 + 减振基础（转速随频率）',
+      '消声段：四片阻性消声片；出风段：均流格栅 + 出风阀',
       '出风管：方变圆 + 法兰，出口带气流粒子',
     ],
     metrics: [
@@ -306,8 +366,8 @@ const PART_PROFILES: Record<EquipmentKind, Record<string, PartProfile>> = {
     },
     'section-heat': {
       metrics: [
-        { label: '加热阀开度', unit: '%', base: 0, amplitude: 0, digits: 0 },
-        { label: '热水供水温度', unit: '℃', base: 60, amplitude: 0, digits: 0 },
+        { label: '电加热状态', unit: '', base: 0, amplitude: 0, digits: 0, text: '待机' },
+        { label: '加热功率', unit: 'kW', base: 0, amplitude: 0, digits: 0 },
         { label: '段后温度', unit: '℃', base: 18.4, amplitude: 0.4, digits: 1 },
       ],
     },
@@ -419,6 +479,23 @@ function selectPartChip(partId: string): void {
 const kind = ref<EquipmentKind>('chiller')
 
 const autoRotate = ref(true)
+
+/** 组合式空调机组运行状态，直接驱动模型开关、开度与报警动画。 */
+const ahuState = reactive({
+  freshDamper: 65,
+  coilValve: 58,
+  filterAlarm: false,
+  heaterOn: false,
+  fanOn: true,
+  fanSpeed: 42,
+})
+
+const freshOpen = computed({
+  get: () => ahuState.freshDamper > 0,
+  set: (value: boolean) => {
+    ahuState.freshDamper = value ? 65 : 0
+  },
+})
 
 const tick = ref(0)
 
@@ -749,6 +826,79 @@ watch(kind, () => {
   gap: 6px;
   font-size: 12px;
   color: #64748b;
+}
+
+.ctrl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 9px;
+  background: rgba(15, 30, 48, 0.62);
+  border: 1px solid rgba(56, 189, 248, 0.18);
+}
+
+.ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #cbd5e1;
+  font-size: 12px;
+}
+
+.ctrl-row > span {
+  flex: 1;
+}
+
+.ctrl-row em {
+  min-width: 52px;
+  text-align: right;
+  font-style: normal;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ctrl-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ctrl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #cbd5e1;
+  font-size: 12px;
+}
+
+.ctrl-head em {
+  font-style: normal;
+  font-size: 11px;
+  color: #7dd3fc;
+  font-variant-numeric: tabular-nums;
+}
+
+.ctrl-block :deep(.el-slider) {
+  --el-slider-height: 4px;
+  --el-slider-button-size: 12px;
+  padding: 0 4px;
+}
+
+.is-on {
+  color: #34d399;
+}
+
+.is-off {
+  color: #64748b;
+}
+
+.is-alarm {
+  color: #f87171;
+}
+
+.is-heat {
+  color: #fb923c;
 }
 
 @media (max-width: 1100px) {
