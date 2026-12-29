@@ -131,9 +131,10 @@
       <div class="board-lower">
         <section class="board-card board-card--scene">
           <header class="card-head">
-            <h3>2.5D 楼层等距模型</h3>
+            <h3>2.5D 等距模型</h3>
             <div class="card-tools">
               <el-radio-group v-model="sceneMode" size="small">
+                <el-radio-button value="plant">机房等距</el-radio-button>
                 <el-radio-button value="floor">楼层模型</el-radio-button>
                 <el-radio-button value="graphic">组态画面</el-radio-button>
               </el-radio-group>
@@ -155,8 +156,10 @@
             </div>
           </header>
 
+          <IsoPlantModel v-if="sceneMode === 'plant'" class="scene-iso" />
+
           <IsoFloor
-            v-if="sceneMode === 'floor'"
+            v-else-if="sceneMode === 'floor'"
             :floor-name="selectedFloor?.name ?? ''"
             :floor-no="selectedFloor?.floorNo ?? 0"
             :rooms="displayIsoRooms"
@@ -183,7 +186,11 @@
           </IsoStage>
 
           <p class="card-foot">
-            <template v-if="sceneMode === 'floor'">
+            <template v-if="sceneMode === 'plant'">
+              冷冻机房等距模型 · 机组 3 台 · 水泵 6 台 · 储罐 4 座 · 风冷机组 3 台 ·
+              <span class="text-ok">拖拽可旋转视角</span>
+            </template>
+            <template v-else-if="sceneMode === 'floor'">
               {{ selectedFloor?.name ?? '未选择楼层' }} · 房间 {{ detailStats.roomCount }} 个 · 设备
               {{ detailStats.equipCount }} 台 · 点位 {{ detailStats.pointCount }} 个 ·
               <span :class="realtime.isCommunicationLost ? 'text-warn' : 'text-ok'">
@@ -239,6 +246,7 @@ import { useRealtimeStore } from '@/stores/realtime'
 
 import BuildingModel from '../components/BuildingModel.vue'
 import IsoFloor from '../components/IsoFloor.vue'
+import IsoPlantModel from '../components/IsoPlantModel.vue'
 import IsoStage from '../components/IsoStage.vue'
 import {
   collectFloors,
@@ -301,7 +309,7 @@ const graphics = ref<Graphic[]>([])
 
 const selectedGraphicId = ref<string | null>(null)
 
-const sceneMode = ref<'floor' | 'graphic'>('floor')
+const sceneMode = ref<'plant' | 'floor' | 'graphic'>('plant')
 
 const autoRotate = ref(true)
 
@@ -1148,6 +1156,11 @@ function toMessage(error: unknown, fallback: string): string {
 .board-card--scene {
   grid-area: scene;
   min-height: 420px;
+}
+
+.board-card--scene > .scene-iso {
+  flex: 1;
+  min-height: 340px;
 }
 
 .board-card--alarms {
