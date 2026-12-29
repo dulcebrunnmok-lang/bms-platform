@@ -147,7 +147,10 @@ const groups: NavGroup[] = [
   },
   {
     title: '可视化',
-    items: [{ to: '/graphics', label: '组态画面', permission: 'gfx:graphic:read' }],
+    items: [
+      { to: '/visual', label: '可视化总览', permission: 'gfx:graphic:read', exact: true },
+      { to: '/graphics', label: '组态画面', permission: 'gfx:graphic:read' },
+    ],
   },
   {
     title: '能耗管理',

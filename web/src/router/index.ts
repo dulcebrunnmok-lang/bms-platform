@@ -55,6 +55,12 @@ const router = createRouter({
           meta: { title: '通知策略', permission: 'alm:notify:read' },
         },
         {
+          path: 'visual',
+          name: 'visual-overview',
+          component: () => import('@/modules/visual/views/VisualOverviewView.vue'),
+          meta: { title: '可视化总览', permission: 'gfx:graphic:read' },
+        },
+        {
           path: 'graphics',
           name: 'graphics',
           component: () => import('@/modules/graphic/views/GraphicListView.vue'),
