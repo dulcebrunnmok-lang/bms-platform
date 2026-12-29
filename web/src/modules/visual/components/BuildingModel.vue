@@ -110,6 +110,37 @@ let pickables: THREE.Mesh[] = []
 
 let visuals: FloorVisual[] = []
 
+/** 楼层告警光晕共用的径向渐变贴图（白色，按材质颜色着色）。 */
+let glowTexture: THREE.CanvasTexture | null = null
+
+/** 生成柔和的环形径向渐变：中心透明、外沿渐隐，避免硬边光环。 */
+function ensureGlowTexture(): THREE.CanvasTexture {
+  if (glowTexture != null) {
+    return glowTexture
+  }
+  const size = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const context = canvas.getContext('2d')
+  if (context != null) {
+    const half = size / 2
+    const gradient = context.createRadialGradient(half, half, half * 0.32, half, half, half)
+    gradient.addColorStop(0, 'rgba(255,255,255,0)')
+    gradient.addColorStop(0.5, 'rgba(255,255,255,0.06)')
+    gradient.addColorStop(0.74, 'rgba(255,255,255,0.34)')
+    gradient.addColorStop(0.84, 'rgba(255,255,255,0.2)')
+    gradient.addColorStop(1, 'rgba(255,255,255,0)')
+    context.fillStyle = gradient
+    context.fillRect(0, 0, size, size)
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.needsUpdate = true
+  glowTexture = texture
+  return texture
+}
+
 const pointer = new THREE.Vector2()
 
 onMounted(() => {
@@ -374,11 +405,11 @@ function buildFloorGroup(floor: FloorModel, index: number): THREE.Group {
     group.add(buildEntrance())
   }
 
-  // 告警光晕：楼板外圈光环 + 楼层点光，按告警等级着色
-  const glowInner = Math.sqrt(BUILDING_W * BUILDING_W + BUILDING_D * BUILDING_D) / 2 + 0.6
+  // 告警光晕：径向渐变贴图 + 楼层点光，按告警等级着色
   const glow = new THREE.Mesh(
-    new THREE.RingGeometry(glowInner, glowInner + 2.4, 56),
+    new THREE.PlaneGeometry(45, 45),
     new THREE.MeshBasicMaterial({
+      map: ensureGlowTexture(),
       color: 0xef4444,
       transparent: true,
       opacity: 0,
@@ -812,9 +843,9 @@ function applyAlarmPulse(elapsed: number): void {
     const color = LEVEL_COLORS[level] ?? LEVEL_COLORS[4]
     glowMaterial.color.setHex(color)
     const strength = level === 1 ? 1 : level === 2 ? 0.75 : level === 3 ? 0.5 : 0.3
-    glowMaterial.opacity = (0.1 + wave * 0.14) * strength
+    glowMaterial.opacity = (0.5 + wave * 0.35) * strength
     visual.light.color.setHex(color)
-    visual.light.intensity = (6 + wave * 6) * strength
+    visual.light.intensity = (5 + wave * 5) * strength
     if (visual.id !== props.selectedId) {
       const slabMaterial = visual.slab.material as THREE.MeshStandardMaterial
       slabMaterial.emissive.setHex(color)
@@ -886,6 +917,10 @@ function disposeScene(): void {
   clock = null
   pickables = []
   visuals = []
+  if (glowTexture != null) {
+    glowTexture.dispose()
+    glowTexture = null
+  }
 }
 
 function disposeObject(object: THREE.Object3D): void {

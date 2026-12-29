@@ -707,8 +707,9 @@ onBeforeUnmount(() => {
 })
 
 watch(
-  displayFloors,
-  (list) => {
+  [displayFloors, selectedFloorId],
+  () => {
+    const list = displayFloors.value
     if (!list.some((item) => item.id === selectedFloorId.value)) {
       selectedFloorId.value = list[0]?.id ?? null
     }
@@ -747,8 +748,7 @@ async function loadSpaces(): Promise<void> {
   try {
     const tree = await assetApi.spaceTree()
     floors.value = collectFloors(tree)
-    const exists = floors.value.some((item) => item.id === selectedFloorId.value)
-    if (!exists) {
+    if (selectedFloorId.value == null) {
       selectedFloorId.value = floors.value[0]?.id ?? null
     }
   } catch (error) {
