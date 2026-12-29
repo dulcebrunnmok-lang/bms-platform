@@ -30,6 +30,8 @@ export interface FloorStats {
   equipCount: number
   pointCount: number
   alarmCount: number
+  /** 该楼层最高告警等级（1 紧急 … 4 提示），无告警为 0。 */
+  alarmLevel: number
   areaM2: number
   roomCount: number
 }

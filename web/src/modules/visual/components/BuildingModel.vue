@@ -38,6 +38,8 @@ const props = defineProps<{
   selectedId: string | null
   stats: Record<string, FloorStats>
   autoRotate?: boolean
+  /** 是否绘制电梯井与楼梯核心筒（虚拟楼栋的走廊中部预留了核心筒空间）。 */
+  showCore?: boolean
 }>()
 
 const emit = defineEmits<{ (event: 'select', id: string): void }>()
@@ -68,6 +70,17 @@ interface FloorVisual {
   rooms: THREE.Mesh[]
   edges: THREE.LineSegments[]
   caps: THREE.Mesh[]
+  glow: THREE.Mesh
+  light: THREE.PointLight
+  baseY: number
+}
+
+/** 告警等级配色：1 紧急 / 2 重要 / 3 次要 / 4 提示。 */
+const LEVEL_COLORS: Record<number, number> = {
+  1: 0xef4444,
+  2: 0xf59e0b,
+  3: 0x38bdf8,
+  4: 0x94a3b8,
 }
 
 const hostEl = ref<HTMLDivElement | null>(null)
@@ -259,6 +272,9 @@ function rebuild(): void {
   })
   if (floors.length > 0) {
     group.add(buildPodium())
+    if (props.showCore === true) {
+      group.add(buildCore(floors.length))
+    }
     group.add(buildRoof(floors.length))
     fitCamera(floors.length)
   }
@@ -341,13 +357,45 @@ function buildFloorGroup(floor: FloorModel, index: number): THREE.Group {
     cap.position.set(centerX, baseY + SLAB + roomH + 0.04, centerZ)
     group.add(cap)
     caps.push(cap)
+
+    group.add(
+      buildRoomOpenings(room, {
+        centerX,
+        centerZ,
+        width: roomW,
+        depth: roomD,
+        height: roomH,
+        baseY: baseY + SLAB,
+      }),
+    )
   }
 
   if (index === 0) {
     group.add(buildEntrance())
   }
 
-  visuals.push({ id: floor.id, slab, rooms, edges, caps })
+  // 告警光晕：楼板外圈光环 + 楼层点光，按告警等级着色
+  const glowInner = Math.sqrt(BUILDING_W * BUILDING_W + BUILDING_D * BUILDING_D) / 2 + 0.6
+  const glow = new THREE.Mesh(
+    new THREE.RingGeometry(glowInner, glowInner + 2.4, 56),
+    new THREE.MeshBasicMaterial({
+      color: 0xef4444,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  )
+  glow.rotation.x = -Math.PI / 2
+  glow.position.y = baseY + SLAB + 0.06
+  group.add(glow)
+
+  const light = new THREE.PointLight(0xef4444, 0, 34)
+  light.position.set(0, baseY + FLOOR_H * 0.7, 0)
+  group.add(light)
+
+  visuals.push({ id: floor.id, slab, rooms, edges, caps, glow, light, baseY })
   labels.value.push({
     id: floor.id,
     title: floor.floorNo > 0 ? `${floor.floorNo}F` : floor.name,
@@ -416,6 +464,149 @@ function buildFloorFrame(baseY: number): THREE.Group {
     beam.position.set(x, baseY + FLOOR_H - 0.15, 0)
     group.add(beam)
   }
+  return group
+}
+
+/** 房间门窗：外立面开窗，走廊侧开门，用发光面片表现开口。 */
+function buildRoomOpenings(
+  room: FloorModel['rooms'][number],
+  box: { centerX: number; centerZ: number; width: number; depth: number; height: number; baseY: number },
+): THREE.Group {
+  const group = new THREE.Group()
+  const windowMaterial = new THREE.MeshStandardMaterial({
+    color: 0x0a2233,
+    emissive: new THREE.Color(0x7dd3fc),
+    emissiveIntensity: 0.95,
+    roughness: 0.15,
+    metalness: 0.45,
+  })
+  const doorMaterial = new THREE.MeshStandardMaterial({
+    color: 0x071019,
+    emissive: new THREE.Color(0xfbbf24),
+    emissiveIntensity: 0.45,
+    roughness: 0.7,
+  })
+
+  const faces: { axis: 'x' | 'z'; sign: 1 | -1 }[] = []
+  if (room.y <= 0.02) {
+    faces.push({ axis: 'z', sign: -1 })
+  }
+  if (room.y + room.height >= 0.98) {
+    faces.push({ axis: 'z', sign: 1 })
+  }
+  if (room.x <= 0.02) {
+    faces.push({ axis: 'x', sign: -1 })
+  }
+  if (room.x + room.width >= 0.98) {
+    faces.push({ axis: 'x', sign: 1 })
+  }
+
+  for (const face of faces) {
+    const span = face.axis === 'z' ? box.width : box.depth
+    const count = Math.max(2, Math.min(4, Math.round(span / 3)))
+    for (let index = 0; index < count; index += 1) {
+      const offset = ((index + 0.5) / count - 0.5) * (span - 1.4)
+      const window = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.15), windowMaterial)
+      const y = box.baseY + box.height * 0.58
+      if (face.axis === 'z') {
+        window.position.set(box.centerX + offset, y, box.centerZ + face.sign * (box.depth / 2 + 0.03))
+        window.rotation.y = face.sign > 0 ? 0 : Math.PI
+      } else {
+        window.position.set(box.centerX + face.sign * (box.width / 2 + 0.03), y, box.centerZ + offset)
+        window.rotation.y = face.sign > 0 ? Math.PI / 2 : -Math.PI / 2
+      }
+      group.add(window)
+    }
+  }
+
+  // 上排房间朝 +z 开走廊门，下排房间朝 -z
+  const doorOnFront = room.y + room.height <= 0.55
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.15, box.height * 0.72), doorMaterial)
+  door.position.set(
+    box.centerX - box.width * 0.22,
+    box.baseY + box.height * 0.36,
+    box.centerZ + (doorOnFront ? box.depth / 2 + 0.04 : -box.depth / 2 - 0.04),
+  )
+  door.rotation.y = doorOnFront ? 0 : Math.PI
+  group.add(door)
+  return group
+}
+
+/** 电梯井 + 楼梯核心筒：贯通全楼，走廊中部预留位置。 */
+function buildCore(floorCount: number): THREE.Group {
+  const group = new THREE.Group()
+  group.userData.building = true
+  const height = floorCount * FLOOR_H
+  const depth = 2.6
+  const shaftW = 2.4
+  const stairW = 2.2
+
+  const wallMaterial = new THREE.MeshStandardMaterial({
+    color: 0x18293a,
+    roughness: 0.62,
+    metalness: 0.35,
+  })
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(shaftW, height, depth), wallMaterial)
+  shaft.position.set(-1.2, height / 2, 0)
+  shaft.castShadow = true
+  shaft.receiveShadow = true
+  group.add(shaft)
+
+  const stairMaterial = new THREE.MeshStandardMaterial({
+    color: 0x1f3a4e,
+    roughness: 0.55,
+    metalness: 0.3,
+    emissive: new THREE.Color(0x22d3ee),
+    emissiveIntensity: 0.12,
+  })
+  const stair = new THREE.Mesh(new THREE.BoxGeometry(stairW, height, depth), stairMaterial)
+  stair.position.set(1.2, height / 2, 0)
+  stair.castShadow = true
+  group.add(stair)
+
+  const doorMaterial = new THREE.MeshStandardMaterial({
+    color: 0x93a7bd,
+    metalness: 0.95,
+    roughness: 0.18,
+    emissive: new THREE.Color(0x38bdf8),
+    emissiveIntensity: 0.4,
+  })
+  for (let index = 0; index < floorCount; index += 1) {
+    for (const offset of [-1.95, -0.45]) {
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 2.2), doorMaterial)
+      door.position.set(offset, index * FLOOR_H + SLAB + 1.1, depth / 2 + 0.03)
+      group.add(door)
+    }
+    // 楼梯间每层一道竖向采光缝
+    const slit = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.28, 1.4),
+      new THREE.MeshStandardMaterial({
+        color: 0x7dd3fc,
+        emissive: new THREE.Color(0x7dd3fc),
+        emissiveIntensity: 0.9,
+        transparent: true,
+        opacity: 0.8,
+      }),
+    )
+    slit.position.set(1.2, index * FLOOR_H + SLAB + 1.6, depth / 2 + 0.03)
+    group.add(slit)
+  }
+
+  const machineRoom = new THREE.Mesh(new THREE.BoxGeometry(shaftW + stairW + 0.6, 1.8, depth + 0.6), wallMaterial)
+  machineRoom.position.set(0, height + 0.9, 0)
+  machineRoom.castShadow = true
+  group.add(machineRoom)
+
+  const beacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 14, 14),
+    new THREE.MeshStandardMaterial({
+      color: 0x22d3ee,
+      emissive: new THREE.Color(0x22d3ee),
+      emissiveIntensity: 1.6,
+    }),
+  )
+  beacon.position.set(0, height + 2.1, 0)
+  group.add(beacon)
   return group
 }
 
@@ -606,16 +797,29 @@ function animate(): void {
   updateLabels()
 }
 
+/** 告警光晕：等级越高越亮，选中楼层不覆盖告警提示。 */
 function applyAlarmPulse(elapsed: number): void {
-  const intensity = 0.55 + 0.35 * Math.sin(elapsed * 2.4)
+  const wave = (Math.sin(elapsed * 2.2) + 1) / 2
   for (const visual of visuals) {
     const stat = props.stats[visual.id]
-    if (stat == null || stat.alarmCount === 0 || visual.id === props.selectedId) {
+    const level = stat?.alarmLevel ?? 0
+    const glowMaterial = visual.glow.material as THREE.MeshBasicMaterial
+    if (level <= 0) {
+      glowMaterial.opacity = 0
+      visual.light.intensity = 0
       continue
     }
-    const material = visual.slab.material as THREE.MeshStandardMaterial
-    material.emissive.setHex(0xf87171)
-    material.emissiveIntensity = intensity
+    const color = LEVEL_COLORS[level] ?? LEVEL_COLORS[4]
+    glowMaterial.color.setHex(color)
+    const strength = level === 1 ? 1 : level === 2 ? 0.75 : level === 3 ? 0.5 : 0.3
+    glowMaterial.opacity = (0.1 + wave * 0.14) * strength
+    visual.light.color.setHex(color)
+    visual.light.intensity = (6 + wave * 6) * strength
+    if (visual.id !== props.selectedId) {
+      const slabMaterial = visual.slab.material as THREE.MeshStandardMaterial
+      slabMaterial.emissive.setHex(color)
+      slabMaterial.emissiveIntensity = (0.45 + wave * 0.35) * strength
+    }
   }
 }
 

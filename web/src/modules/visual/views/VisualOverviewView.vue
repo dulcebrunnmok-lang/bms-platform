@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <section class="page visual-page">
     <header class="page-head">
       <div>
@@ -53,6 +53,7 @@
             :selected-id="selectedFloorId"
             :stats="displayStats"
             :auto-rotate="autoRotate"
+            :show-core="isDemo"
             @select="onSelectFloor"
           />
         </section>
@@ -160,6 +161,7 @@
             :floor-no="selectedFloor?.floorNo ?? 0"
             :rooms="displayIsoRooms"
             :total-area="detailStats.areaM2"
+            :show-core="isDemo"
           />
 
           <IsoStage v-else mode="iso">
@@ -346,6 +348,19 @@ const alarmFloorMap = computed(() => {
   return map
 })
 
+/** 每层最高告警等级，用于 3D 光晕配色。 */
+const alarmLevelMap = computed(() => {
+  const map: Record<string, number> = {}
+  for (const alarm of alarms.value) {
+    const floorId = floorIdOfEquipment(alarm.equipId ?? null)
+    if (floorId == null) {
+      continue
+    }
+    map[floorId] = Math.min(map[floorId] ?? 9, alarm.level)
+  }
+  return map
+})
+
 const floorStats = computed<Record<string, FloorStats>>(() => {
   const result: Record<string, FloorStats> = {}
   for (const floor of floors.value) {
@@ -366,6 +381,7 @@ const floorStats = computed<Record<string, FloorStats>>(() => {
       equipCount,
       pointCount,
       alarmCount: alarmFloorMap.value[floor.id] ?? 0,
+      alarmLevel: alarmLevelMap.value[floor.id] ?? 0,
       areaM2: Math.round(floor.areaM2),
       roomCount: floor.rooms.length,
     }
@@ -407,10 +423,12 @@ const virtualStats = computed<Record<string, FloorStats>>(() => {
         pointCount += device.points.length
       }
     }
+    const floorAlarms = VIRTUAL_ALARMS.filter((alarm) => alarm.floorId === floor.id)
     result[floor.id] = {
       equipCount,
       pointCount,
-      alarmCount: VIRTUAL_ALARMS.filter((alarm) => alarm.floorId === floor.id).length,
+      alarmCount: floorAlarms.length,
+      alarmLevel: floorAlarms.length === 0 ? 0 : Math.min(...floorAlarms.map((alarm) => alarm.level)),
       areaM2: Math.round(floor.areaM2),
       roomCount: floor.rooms.length,
     }
@@ -425,9 +443,9 @@ const displayStats = computed(() => (isDemo.value ? virtualStats.value : floorSt
 const detailStats = computed<FloorStats>(() => {
   const floor = selectedFloor.value
   if (floor == null) {
-    return { equipCount: 0, pointCount: 0, alarmCount: 0, areaM2: 0, roomCount: 0 }
+    return { equipCount: 0, pointCount: 0, alarmCount: 0, alarmLevel: 0, areaM2: 0, roomCount: 0 }
   }
-  return displayStats.value[floor.id] ?? { equipCount: 0, pointCount: 0, alarmCount: 0, areaM2: 0, roomCount: 0 }
+  return displayStats.value[floor.id] ?? { equipCount: 0, pointCount: 0, alarmCount: 0, alarmLevel: 0, areaM2: 0, roomCount: 0 }
 })
 
 /** 选中楼层下的设备（含其所属点位）。 */

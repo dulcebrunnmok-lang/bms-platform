@@ -42,6 +42,14 @@
         <polygon class="ifp-top" :points="room.topPoints" :fill="`url(#${room.gradientId})`" />
         <polyline class="ifp-outline" :points="room.outline" />
 
+        <polygon
+          v-for="(points, index) in room.windowPoints"
+          :key="`${room.id}-win-${index}`"
+          class="ifp-window"
+          :points="points"
+        />
+        <polygon class="ifp-door" :points="room.doorPoints" />
+
         <rect
           v-for="(rack, index) in room.racks"
           :key="`${room.id}-rack-${index}`"
@@ -64,6 +72,14 @@
           <text :x="device.x" :y="device.y + 13" class="ifp-device-name">{{ device.name }}</text>
           <text :x="device.x" :y="device.y + 25" class="ifp-device-value">{{ device.value }}</text>
         </g>
+      </g>
+
+      <!-- 电梯井 + 楼梯核心筒 -->
+      <g v-if="core != null" class="ifp-core">
+        <polygon class="ifp-core-right" :points="core.right" />
+        <polygon class="ifp-core-left" :points="core.left" />
+        <polygon class="ifp-core-top" :points="core.top" />
+        <text :x="core.labelX" :y="core.labelY" class="ifp-core-label">电梯 / 楼梯</text>
       </g>
 
       <!-- 楼层轮廓 -->
@@ -108,6 +124,8 @@ const props = defineProps<{
   floorNo: number
   rooms: IsoRoom[]
   totalArea: number
+  /** 是否绘制走廊中部的电梯井与楼梯核心筒。 */
+  showCore?: boolean
 }>()
 
 /** 楼层平面尺寸（与 3D 楼栋 26 × 18 的体量保持同一比例）。 */
@@ -184,6 +202,8 @@ interface RoomShape {
   meta: string
   alarm: boolean
   racks: { x: number; y: number; size: number }[]
+  doorPoints: string
+  windowPoints: string[]
   devices: {
     id: string
     name: string
@@ -228,6 +248,7 @@ const shapes = computed<RoomShape[]>(() => {
 
     const devices = layoutDevices(room, x0, y0, w, d)
     const racks = room.usageText === '机房' ? buildRacks(x0, y0, w, d) : []
+    const openings = buildOpenings(room, x0, y0, w, d, x1, y1)
     return {
       id: room.id,
       topPoints: poly(top),
@@ -241,9 +262,114 @@ const shapes = computed<RoomShape[]>(() => {
       meta: `${room.usageText} · ${Math.round(room.areaM2)} m²`,
       alarm: room.alarm,
       racks,
+      doorPoints: openings.door,
+      windowPoints: openings.windows,
       devices,
     }
   })
+})
+
+/** 门窗：走廊侧开门，外立面开窗，用等距面片表现开口。 */
+function buildOpenings(
+  room: IsoRoom,
+  x0: number,
+  y0: number,
+  w: number,
+  d: number,
+  x1: number,
+  y1: number,
+): { door: string; windows: string[] } {
+  const doorOnFront = room.y + room.height <= 0.55
+  const doorY = doorOnFront ? y1 : y0
+  const doorWidth = Math.min(w * 0.42, 62)
+  const doorX = x0 + w / 2
+  const door = poly([
+    project(doorX - doorWidth / 2, doorY, 0),
+    project(doorX + doorWidth / 2, doorY, 0),
+    project(doorX + doorWidth / 2, doorY, 22),
+    project(doorX - doorWidth / 2, doorY, 22),
+  ])
+
+  const windows: string[] = []
+  const pushWindow = (xa: number, ya: number, xb: number, yb: number): void => {
+    windows.push(
+      poly([
+        project(xa, ya, 13),
+        project(xb, yb, 13),
+        project(xb, yb, 24),
+        project(xa, ya, 24),
+      ]),
+    )
+  }
+
+  const addAlongX = (edgeY: number): void => {
+    const count = w > 240 ? 3 : 2
+    const span = w * 0.62
+    const step = span / count
+    for (let index = 0; index < count; index += 1) {
+      const start = x0 + w / 2 - span / 2 + index * step + step * 0.12
+      pushWindow(start, edgeY, start + step * 0.76, edgeY)
+    }
+  }
+
+  const addAlongY = (edgeX: number): void => {
+    const count = d > 240 ? 3 : 2
+    const span = d * 0.62
+    const step = span / count
+    for (let index = 0; index < count; index += 1) {
+      const start = y0 + d / 2 - span / 2 + index * step + step * 0.12
+      pushWindow(edgeX, start, edgeX, start + step * 0.76)
+    }
+  }
+
+  if (room.y <= 0.02) {
+    addAlongX(y0)
+  }
+  if (room.y + room.height >= 0.98) {
+    addAlongX(y1)
+  }
+  if (room.x <= 0.02) {
+    addAlongY(x0)
+  }
+  if (room.x + room.width >= 0.98) {
+    addAlongY(x1)
+  }
+  return { door, windows }
+}
+
+/** 电梯井 + 楼梯核心筒（走廊中部）。 */
+const core = computed(() => {
+  if (props.showCore !== true) {
+    return null
+  }
+  const x0 = PLAN_W * 0.4
+  const x1 = PLAN_W * 0.6
+  const y0 = PLAN_D * 0.44
+  const y1 = PLAN_D * 0.56
+  const h = WALL_H + 16
+  const [labelX, labelY] = project((x0 + x1) / 2, (y0 + y1) / 2, h)
+  return {
+    top: poly([
+      project(x0, y0, h),
+      project(x1, y0, h),
+      project(x1, y1, h),
+      project(x0, y1, h),
+    ]),
+    right: poly([
+      project(x1, y0, h),
+      project(x1, y1, h),
+      project(x1, y1, 0),
+      project(x1, y0, 0),
+    ]),
+    left: poly([
+      project(x1, y1, h),
+      project(x0, y1, h),
+      project(x0, y1, 0),
+      project(x1, y1, 0),
+    ]),
+    labelX,
+    labelY: labelY - 4,
+  }
 })
 
 function layoutDevices(
@@ -383,6 +509,42 @@ function trimLabel(value: string, max: number): string {
   stroke: rgba(125, 211, 252, 0.85);
   stroke-width: 1.3;
   stroke-linejoin: round;
+}
+
+.ifp-window {
+  fill: rgba(125, 211, 252, 0.8);
+  stroke: rgba(226, 232, 240, 0.55);
+  stroke-width: 0.8;
+}
+
+.ifp-door {
+  fill: rgba(7, 16, 25, 0.96);
+  stroke: rgba(251, 191, 36, 0.7);
+  stroke-width: 1;
+}
+
+.ifp-core-top {
+  fill: rgba(30, 41, 59, 0.96);
+  stroke: rgba(34, 211, 238, 0.75);
+  stroke-width: 1.2;
+}
+
+.ifp-core-left {
+  fill: rgba(13, 24, 38, 0.98);
+  stroke: rgba(34, 211, 238, 0.35);
+  stroke-width: 1;
+}
+
+.ifp-core-right {
+  fill: rgba(7, 14, 24, 0.98);
+  stroke: rgba(34, 211, 238, 0.35);
+  stroke-width: 1;
+}
+
+.ifp-core-label {
+  fill: #7dd3fc;
+  font-size: 11px;
+  text-anchor: middle;
 }
 
 .ifp-rack {
