@@ -8,6 +8,10 @@
         </p>
       </div>
       <div class="toolbar">
+        <el-radio-group v-model="dataSource" size="small">
+          <el-radio-button value="demo">演示数据</el-radio-button>
+          <el-radio-button value="real">真实数据</el-radio-button>
+        </el-radio-group>
         <el-button :loading="loading" @click="reloadAll()">刷新</el-button>
         <el-button @click="toggleFullscreen">{{ isFullscreen ? '退出全屏' : '全屏' }}</el-button>
       </div>
@@ -36,15 +40,18 @@
         <section class="board-card board-card--model">
           <header class="card-head">
             <h3>3D 楼栋模型</h3>
-            <label class="card-switch">
-              <el-switch v-model="autoRotate" size="small" />
-              <span>自动旋转</span>
-            </label>
+            <div class="card-tools">
+              <el-tag v-if="isDemo" size="small" type="warning" effect="dark">演示数据</el-tag>
+              <label class="card-switch">
+                <el-switch v-model="autoRotate" size="small" />
+                <span>自动旋转</span>
+              </label>
+            </div>
           </header>
           <BuildingModel
-            :floors="floors"
+            :floors="displayFloors"
             :selected-id="selectedFloorId"
-            :stats="floorStats"
+            :stats="displayStats"
             :auto-rotate="autoRotate"
             @select="onSelectFloor"
           />
@@ -86,24 +93,24 @@
 
             <h4 class="detail-sub">房间分布</h4>
             <ul class="room-list">
-              <li v-for="room in roomRows" :key="room.id" :class="{ alarm: room.alarm }">
+              <li v-for="room in displayRoomRows" :key="room.id" :class="{ alarm: room.alarm }">
                 <span class="room-dot" :style="{ background: room.color }"></span>
                 <span class="room-name">{{ room.name }}</span>
                 <span class="room-usage">{{ room.usageText }}</span>
                 <span class="room-area">{{ room.areaM2 }} m²</span>
                 <span class="room-devices">{{ room.deviceCount }}</span>
               </li>
-              <li v-if="roomRows.length === 0" class="empty-line">该楼层没有房间节点</li>
+              <li v-if="displayRoomRows.length === 0" class="empty-line">该楼层没有房间节点</li>
             </ul>
 
             <h4 class="detail-sub">设备实时值</h4>
             <ul class="device-list">
-              <li v-for="device in deviceRows" :key="device.id">
+              <li v-for="device in displayDeviceRows" :key="device.id">
                 <span class="device-name">{{ device.name }}</span>
                 <span class="device-point">{{ device.pointName }}</span>
                 <span class="device-value" :class="device.tone">{{ device.valueText }}</span>
               </li>
-              <li v-if="deviceRows.length === 0" class="empty-line">该楼层暂无设备</li>
+              <li v-if="displayDeviceRows.length === 0" class="empty-line">该楼层暂无设备</li>
             </ul>
 
             <el-button
@@ -151,7 +158,7 @@
             v-if="sceneMode === 'floor'"
             :floor-name="selectedFloor?.name ?? ''"
             :floor-no="selectedFloor?.floorNo ?? 0"
-            :rooms="isoRooms"
+            :rooms="displayIsoRooms"
             :total-area="detailStats.areaM2"
           />
 
@@ -188,15 +195,15 @@
         <aside class="board-card board-card--alarms">
           <header class="card-head">
             <h3>活动告警</h3>
-            <span class="card-badge">{{ alarms.length }}</span>
+            <span class="card-badge">{{ displayAlarms.length }}</span>
           </header>
-          <ul v-if="alarms.length > 0" class="alarm-list">
+          <ul v-if="displayAlarms.length > 0" class="alarm-list">
             <li v-for="alarm in displayedAlarms" :key="alarm.id" class="alarm-item">
               <span class="alarm-level" :class="levelClass(alarm.level)">
                 {{ levelLabel(alarm.level) }}
               </span>
               <div class="alarm-body">
-                <p class="alarm-title">{{ alarmTitle(alarm) }}</p>
+                <p class="alarm-title">{{ alarm.title }}</p>
                 <p class="alarm-meta">
                   {{ formatTime(alarm.triggeredAt) }}
                   <span v-if="(alarm.occurrenceCount ?? 1) > 1">× {{ alarm.occurrenceCount }}</span>
@@ -205,8 +212,8 @@
             </li>
           </ul>
           <p v-else class="alarm-empty">当前没有活动告警</p>
-          <p v-if="alarms.length > displayedAlarms.length" class="card-foot">
-            仅显示最近 {{ displayedAlarms.length }} 条，共 {{ alarms.length }} 条
+          <p v-if="displayAlarms.length > displayedAlarms.length" class="card-foot">
+            仅显示最近 {{ displayedAlarms.length }} 条，共 {{ displayAlarms.length }} 条
           </p>
         </aside>
       </div>
@@ -239,6 +246,11 @@ import {
   type FloorStats,
   type IsoRoom,
 } from '../model/buildingModel'
+import {
+  VIRTUAL_ALARMS,
+  VIRTUAL_BUILDING,
+  virtualPointText,
+} from '../model/virtualModel'
 
 type ActiveAlarm = Awaited<ReturnType<typeof alarmApi.active>>[number]
 
@@ -291,18 +303,27 @@ const sceneMode = ref<'floor' | 'graphic'>('floor')
 
 const autoRotate = ref(true)
 
+/** 数据源：演示数据（内置虚拟楼栋）或真实项目数据。 */
+const dataSource = ref<'demo' | 'real'>('demo')
+
+const demoTick = ref(0)
+
+const isDemo = computed(() => dataSource.value === 'demo')
+
 const isFullscreen = ref(false)
 
 const boardEl = ref<HTMLDivElement | null>(null)
 
 let timer: ReturnType<typeof setInterval> | null = null
 
+let demoTimer: ReturnType<typeof setInterval> | null = null
+
 let subscribedPoints: string[] = []
 
 /* ------------------------------ 楼层与聚合 ------------------------------ */
 
 const selectedFloor = computed(
-  () => floors.value.find((item) => item.id === selectedFloorId.value) ?? null,
+  () => displayFloors.value.find((item) => item.id === selectedFloorId.value) ?? null,
 )
 
 const equipById = computed(() => {
@@ -352,12 +373,61 @@ const floorStats = computed<Record<string, FloorStats>>(() => {
   return result
 })
 
+/** 演示楼栋：把内置虚拟楼层映射为与真实数据一致的模型结构。 */
+const virtualFloors = computed<FloorModel[]>(() =>
+  VIRTUAL_BUILDING.map((floor) => ({
+    id: floor.id,
+    code: floor.code,
+    name: floor.name,
+    floorNo: floor.floorNo,
+    areaM2: floor.areaM2,
+    spaceIds: [floor.id],
+    rooms: floor.rooms.map((room) => ({
+      id: room.id,
+      code: room.code,
+      name: room.name,
+      usageType: room.usageType,
+      areaM2: room.areaM2,
+      x: room.x,
+      y: room.y,
+      width: room.width,
+      height: room.height,
+    })),
+  })),
+)
+
+const virtualStats = computed<Record<string, FloorStats>>(() => {
+  const result: Record<string, FloorStats> = {}
+  for (const floor of VIRTUAL_BUILDING) {
+    let equipCount = 0
+    let pointCount = 0
+    for (const room of floor.rooms) {
+      equipCount += room.devices.length
+      for (const device of room.devices) {
+        pointCount += device.points.length
+      }
+    }
+    result[floor.id] = {
+      equipCount,
+      pointCount,
+      alarmCount: VIRTUAL_ALARMS.filter((alarm) => alarm.floorId === floor.id).length,
+      areaM2: Math.round(floor.areaM2),
+      roomCount: floor.rooms.length,
+    }
+  }
+  return result
+})
+
+const displayFloors = computed(() => (isDemo.value ? virtualFloors.value : floors.value))
+
+const displayStats = computed(() => (isDemo.value ? virtualStats.value : floorStats.value))
+
 const detailStats = computed<FloorStats>(() => {
   const floor = selectedFloor.value
   if (floor == null) {
     return { equipCount: 0, pointCount: 0, alarmCount: 0, areaM2: 0, roomCount: 0 }
   }
-  return floorStats.value[floor.id] ?? { equipCount: 0, pointCount: 0, alarmCount: 0, areaM2: 0, roomCount: 0 }
+  return displayStats.value[floor.id] ?? { equipCount: 0, pointCount: 0, alarmCount: 0, areaM2: 0, roomCount: 0 }
 })
 
 /** 选中楼层下的设备（含其所属点位）。 */
@@ -422,25 +492,140 @@ const isoRooms = computed<IsoRoom[]>(() => {
   }))
 })
 
+const demoFloor = computed(
+  () => VIRTUAL_BUILDING.find((floor) => floor.id === selectedFloorId.value) ?? null,
+)
+
+const demoAlarmDevices = computed(
+  () => new Set(VIRTUAL_ALARMS.filter((alarm) => alarm.floorId === selectedFloorId.value).map((alarm) => alarm.deviceId)),
+)
+
+const demoIsoRooms = computed<IsoRoom[]>(() => {
+  const floor = demoFloor.value
+  if (floor == null) {
+    return []
+  }
+  const alarmDevices = demoAlarmDevices.value
+  return floor.rooms.map((room) => ({
+    id: room.id,
+    name: room.name,
+    areaM2: room.areaM2,
+    usageText: usageLabel(room.usageType),
+    color: usageColor(room.usageType),
+    alarm: room.devices.some((device) => alarmDevices.has(device.id)),
+    x: room.x,
+    y: room.y,
+    width: room.width,
+    height: room.height,
+    devices: room.devices.map((device) => {
+      const point = device.points[0]
+      return {
+        id: device.id,
+        name: device.name,
+        value: virtualPointText(point, demoTick.value),
+        tone: alarmDevices.has(device.id) ? 'alarm' : 'ok',
+        planX: device.planX,
+        planY: device.planY,
+      }
+    }),
+  }))
+})
+
+const demoRoomRows = computed(() => {
+  const floor = demoFloor.value
+  if (floor == null) {
+    return []
+  }
+  const alarmDevices = demoAlarmDevices.value
+  return floor.rooms.map((room) => ({
+    id: room.id,
+    name: room.name,
+    usageText: usageLabel(room.usageType),
+    color: usageColor(room.usageType),
+    areaM2: Math.round(room.areaM2),
+    deviceCount: room.devices.length,
+    alarm: room.devices.some((device) => alarmDevices.has(device.id)),
+  }))
+})
+
+const demoDeviceRows = computed(() => {
+  const floor = demoFloor.value
+  if (floor == null) {
+    return []
+  }
+  const alarmDevices = demoAlarmDevices.value
+  const rows: {
+    id: string
+    name: string
+    pointName: string
+    valueText: string
+    tone: string
+  }[] = []
+  for (const room of floor.rooms) {
+    for (const device of room.devices) {
+      const point = device.points[0]
+      rows.push({
+        id: device.id,
+        name: device.name,
+        pointName: `${room.name} · ${point.name}`,
+        valueText: virtualPointText(point, demoTick.value),
+        tone: alarmDevices.has(device.id) ? 'alarm' : 'ok',
+      })
+    }
+  }
+  return rows.slice(0, 10)
+})
+
+const displayIsoRooms = computed(() => (isDemo.value ? demoIsoRooms.value : isoRooms.value))
+
+const displayRoomRows = computed(() => (isDemo.value ? demoRoomRows.value : roomRows.value))
+
+const displayDeviceRows = computed(() => (isDemo.value ? demoDeviceRows.value : deviceRows.value))
+
 const publishedGraphics = computed(() =>
   graphics.value.filter((item) => item.publishedVersion > 0),
 )
 
 const floorPlanGraphics = computed(() => graphics.value.filter((item) => item.kind === 'FLOOR_PLAN'))
 
+const displayAlarms = computed(() => {
+  if (isDemo.value) {
+    return VIRTUAL_ALARMS.map((alarm) => ({
+      id: alarm.id,
+      level: alarm.level,
+      title: alarm.title,
+      triggeredAt: alarm.triggeredAt,
+      occurrenceCount: alarm.occurrenceCount,
+    }))
+  }
+  return alarms.value.map((alarm) => ({
+    id: alarm.id,
+    level: alarm.level,
+    title: alarmTitle(alarm),
+    triggeredAt: alarm.triggeredAt,
+    occurrenceCount: alarm.occurrenceCount ?? 1,
+  }))
+})
+
 const displayedAlarms = computed(() =>
-  [...alarms.value]
+  [...displayAlarms.value]
     .sort(
       (left, right) => left.level - right.level || right.triggeredAt.localeCompare(left.triggeredAt),
     )
     .slice(0, 12),
 )
 
-const totalRooms = computed(() => floors.value.reduce((sum, floor) => sum + floor.rooms.length, 0))
+const totalRooms = computed(() =>
+  displayFloors.value.reduce((sum, floor) => sum + floor.rooms.length, 0),
+)
+
+const totalPoints = computed(() =>
+  displayFloors.value.reduce((sum, floor) => sum + (displayStats.value[floor.id]?.pointCount ?? 0), 0),
+)
 
 const cards = computed(() => {
   const primary = kpiItems.value[0]
-  const maxLevel = alarms.value.reduce((level, item) => Math.min(level, item.level), 4)
+  const maxLevel = displayAlarms.value.reduce((level, item) => Math.min(level, item.level), 4)
   return [
     {
       label: '通讯状态',
@@ -451,17 +636,17 @@ const cards = computed(() => {
     },
     {
       label: '楼栋规模',
-      value: String(floors.value.length),
+      value: String(displayFloors.value.length),
       unit: '层',
       tone: '',
-      note: `房间 ${totalRooms.value} 个 · 点位 ${points.value.length} 个`,
+      note: `房间 ${totalRooms.value} 个 · 点位 ${totalPoints.value} 个`,
     },
     {
       label: '活动告警',
-      value: String(alarms.value.length),
+      value: String(displayAlarms.value.length),
       unit: '条',
-      tone: alarms.value.length > 0 ? 'tone-warn' : '',
-      note: alarms.value.length > 0 ? `最高级别 ${levelLabel(maxLevel)}` : '暂无告警',
+      tone: displayAlarms.value.length > 0 ? 'tone-warn' : '',
+      note: displayAlarms.value.length > 0 ? `最高级别 ${levelLabel(maxLevel)}` : '暂无告警',
     },
     {
       label: '今日能耗',
@@ -473,6 +658,7 @@ const cards = computed(() => {
   ]
 })
 
+
 /* ------------------------------ 数据加载 ------------------------------ */
 
 onMounted(() => {
@@ -480,6 +666,11 @@ onMounted(() => {
   timer = setInterval(() => {
     void refreshIndicators()
   }, REFRESH_INTERVAL)
+  demoTimer = setInterval(() => {
+    if (isDemo.value) {
+      demoTick.value += 1
+    }
+  }, 4000)
   document.addEventListener('fullscreenchange', onFullscreenChange)
 })
 
@@ -488,10 +679,24 @@ onBeforeUnmount(() => {
     clearInterval(timer)
     timer = null
   }
+  if (demoTimer != null) {
+    clearInterval(demoTimer)
+    demoTimer = null
+  }
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   unsubscribeRealtime()
   clear()
 })
+
+watch(
+  displayFloors,
+  (list) => {
+    if (!list.some((item) => item.id === selectedFloorId.value)) {
+      selectedFloorId.value = list[0]?.id ?? null
+    }
+  },
+  { immediate: true },
+)
 
 watch(
   () => auth.activeProjectId,

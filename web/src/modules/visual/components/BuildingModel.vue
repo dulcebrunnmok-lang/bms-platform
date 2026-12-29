@@ -8,7 +8,7 @@
         :key="item.id"
         type="button"
         class="bm-label"
-        :class="{ active: item.id === selectedId, alarm: item.alarm }"
+        :class="{ active: item.id === selectedId, alarm: item.alarm, compact }"
         :style="{ left: `${item.x}px`, top: `${item.y}px` }"
         @click="select(item.id)"
       >
@@ -26,7 +26,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
@@ -73,6 +73,9 @@ interface FloorVisual {
 const hostEl = ref<HTMLDivElement | null>(null)
 
 const labels = ref<LabelItem[]>([])
+
+/** 楼层较多时标签压缩为单行，避免互相重叠。 */
+const compact = computed(() => props.floors.length > 5)
 
 let renderer: THREE.WebGLRenderer | null = null
 
@@ -770,6 +773,20 @@ function disposeObject(object: THREE.Object3D): void {
   color: #94a3b8;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.bm-label.compact {
+  padding: 2px 6px;
+  min-width: 0;
+}
+
+.bm-label.compact .bm-label-meta {
+  display: none;
+}
+
+.bm-label.compact:hover .bm-label-meta,
+.bm-label.compact.active .bm-label-meta {
+  display: block;
 }
 
 .bm-label.active .bm-label-meta {

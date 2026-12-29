@@ -170,6 +170,9 @@ export interface IsoDevice {
   name: string
   value: string
   tone: 'ok' | 'warn' | 'alarm' | 'off'
+  /** 房间内归一化坐标（0~1）；缺省时按房间宽度自动排布。 */
+  planX?: number
+  planY?: number
 }
 
 /** 2.5D 场景中的房间体块。 */

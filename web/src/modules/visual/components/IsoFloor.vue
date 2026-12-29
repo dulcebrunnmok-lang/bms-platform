@@ -253,10 +253,19 @@ function layoutDevices(
   w: number,
   d: number,
 ): RoomShape['devices'] {
-  const count = Math.min(room.devices.length, Math.max(1, Math.floor(w / 90)))
-  return room.devices.slice(0, count).map((device, index) => {
-    const ratio = count === 1 ? 0.5 : (index + 1) / (count + 1)
-    const [x, y] = project(x0 + w * ratio, y0 + d * 0.82, WALL_H)
+  const placed = room.devices.filter((device) => device.planX != null && device.planY != null)
+  const auto = room.devices.filter((device) => device.planX == null || device.planY == null)
+  const autoLimit = Math.max(1, Math.floor(w / 90))
+  const items = [
+    ...placed.slice(0, 6).map((device) => ({ device, xRatio: device.planX ?? 0.5, yRatio: device.planY ?? 0.5 })),
+    ...auto.slice(0, autoLimit).map((device, index) => {
+      const count = Math.min(auto.length, autoLimit)
+      const ratio = count === 1 ? 0.5 : (index + 1) / (count + 1)
+      return { device, xRatio: ratio, yRatio: 0.82 }
+    }),
+  ]
+  return items.map(({ device, xRatio, yRatio }) => {
+    const [x, y] = project(x0 + w * xRatio, y0 + d * yRatio, WALL_H)
     const size = 7
     const body = poly([
       [x, y - size],
