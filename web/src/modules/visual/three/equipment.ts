@@ -499,17 +499,24 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
   }
 
   const group = new THREE.Group()
-  const casing = mat(0xd6dde3, 0.52, 0.32)
-  const casingDark = mat(0xb7c1ca, 0.5, 0.4)
-  const inner = mat(0x8b96a1, 0.72, 0.22)
-  const frameMat = mat(0xa9b4be, 0.32, 0.72)
-  const steel = mat(0x99a5b1, 0.3, 0.9)
-  const dark = mat(0x2b333c, 0.6, 0.6)
-  const copper = mat(0xae7439, 0.34, 0.88)
-  const alu = mat(0xc3ccd4, 0.42, 0.8)
-  const rubber = mat(0x333b43, 0.86, 0.12)
-  const insulation = mat(0xeceff3, 0.85, 0.08)
-  const filterMat = mat(0xdbe2df, 0.85, 0.06)
+  const casing = mat(0xb9c3cc, 0.5, 0.34)
+  const casingTop = mat(0xccd5dc, 0.46, 0.36)
+  const casingDark = mat(0x8d99a5, 0.5, 0.44)
+  const inner = mat(0x545f6a, 0.74, 0.26)
+  const frameMat = mat(0x7d8995, 0.3, 0.75)
+  const steel = mat(0x8b97a3, 0.28, 0.9)
+  const dark = mat(0x242c34, 0.6, 0.6)
+  const copper = mat(0xa86c33, 0.32, 0.9)
+  const alu = mat(0xb0bbc4, 0.38, 0.82)
+  const finMat = mat(0xc6ae7f, 0.44, 0.72)
+  const fanShell = mat(0x47525d, 0.5, 0.62)
+  const motorMat = mat(0x2f3b46, 0.55, 0.62)
+  const ductMat = mat(0xb4bfc9, 0.42, 0.58)
+  const cabinetMat = mat(0x8d99a5, 0.45, 0.42)
+  const rubber = mat(0x2f363e, 0.86, 0.12)
+  const insulation = mat(0xdfe4ea, 0.82, 0.12)
+  const filterMat = mat(0xe3e7e3, 0.85, 0.06)
+  const filterBagMat = mat(0xb9d3bf, 0.84, 0.08)
   const baseMat = mat(0x1b232c, 0.8, 0.3)
   const yellow = mat(0xc9a227, 0.55, 0.3)
   const screen = emissiveMat(0x22d3ee, 1.1)
@@ -561,15 +568,15 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
 
   // 段位：进风 → 送风
   const sections = [
-    { id: 'section-fresh', name: '新风段', length: 2.2 },
-    { id: 'section-mix', name: '混合段', length: 2.2 },
-    { id: 'section-filter', name: '过滤段', length: 2.6 },
-    { id: 'section-coil', name: '表冷段', length: 2.9 },
-    { id: 'section-heat', name: '电加热段', length: 2.0 },
-    { id: 'section-humid', name: '加湿段', length: 1.8 },
-    { id: 'section-fan', name: '风机段', length: 3.4 },
-    { id: 'section-silencer', name: '消声段', length: 2.2 },
-    { id: 'section-outlet', name: '出风段', length: 2.2 },
+    { id: 'section-fresh', name: '新风段', length: 2.2, accent: 0x3f86b8 },
+    { id: 'section-mix', name: '混合段', length: 2.2, accent: 0x3f86b8 },
+    { id: 'section-filter', name: '过滤段', length: 2.6, accent: 0x4a9a76 },
+    { id: 'section-coil', name: '表冷段', length: 2.9, accent: 0x2f6f9f },
+    { id: 'section-heat', name: '电加热段', length: 2.0, accent: 0xd07c33 },
+    { id: 'section-humid', name: '加湿段', length: 1.8, accent: 0x4a97a0 },
+    { id: 'section-fan', name: '风机段', length: 3.4, accent: 0x5d6b79 },
+    { id: 'section-silencer', name: '消声段', length: 2.2, accent: 0x7c8896 },
+    { id: 'section-outlet', name: '出风段', length: 2.2, accent: 0x4a9a76 },
   ]
   const totalLength = sections.reduce((sum, item) => sum + item.length, 0)
 
@@ -604,12 +611,13 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
     const internals = new THREE.Group()
 
     // 箱体：镀锌板 + 铝型材框架 + 前部剖视开口
-    shell.add(box(section.length, 0.1, depth, casing, cx, topY, 0))
+    shell.add(box(section.length, 0.1, depth, casingTop, cx, topY, 0))
     shell.add(box(section.length, 0.1, depth, casing, cx, botY, 0))
     shell.add(box(section.length, height - 0.22, 0.08, inner, cx, cy, -depth / 2 + 0.04))
     shell.add(box(section.length, 0.04, 0.02, casingDark, cx, cy, -depth / 2 + 0.1))
     shell.add(box(section.length, 0.13, 0.15, frameMat, cx, topY - 0.02, depth / 2 - 0.075))
     shell.add(box(section.length, 0.13, 0.15, frameMat, cx, botY + 0.02, depth / 2 - 0.075))
+    shell.add(box(section.length - 0.16, 0.11, 0.03, mat(section.accent, 0.5, 0.3), cx, topY - 0.02, depth / 2 + 0.01))
     shell.add(box(section.length, 0.3, 0.06, casingDark, cx, botY + 0.21, depth / 2 - 0.03))
     for (let rivet = 0; rivet < Math.floor(section.length / 0.45); rivet += 1) {
       const pin = cyl(0.024, 0.024, 0.03, steel, left + 0.28 + rivet * 0.45, topY - 0.02, depth / 2 + 0.005, 6)
@@ -680,7 +688,7 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
       // 中效袋式过滤器
       for (const dz of [-0.68, 0.68]) {
         for (const dy of [-0.58, 0.58]) {
-          internals.add(roundedBox(0.52, 1.1, 0.58, 0.02, filterMat, left + 1.55, cy + dy, dz))
+          internals.add(roundedBox(0.52, 1.1, 0.58, 0.02, filterBagMat, left + 1.55, cy + dy, dz))
           internals.add(box(0.05, 1.24, 0.7, frameMat, left + 1.28, cy + dy, dz))
         }
       }
@@ -714,8 +722,9 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
         }
       }
       for (let finIndex = 0; finIndex < 15; finIndex += 1) {
-        internals.add(box(0.016, 2.54, depth - 0.62, alu, left + 0.45 + finIndex * 0.062, cy, 0))
+        internals.add(box(0.016, 2.54, depth - 0.62, finMat, left + 0.45 + finIndex * 0.062, cy, 0))
       }
+      internals.add(box(2.5, 2.35, 0.03, mat(0x3f4a55, 0.78, 0.2), cx + 0.55, cy, -depth / 2 + 0.12))
       for (const z of [-1.42, 1.42]) {
         internals.add(cyl(0.1, 0.1, 2.5, copper, left + 0.55, cy, z, 14))
       }
@@ -749,7 +758,7 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
           insulation,
         ),
       )
-      internals.add(valve(0.11, steel, new THREE.Vector3(left + 0.55, cy + 1.15, depth / 2 + 0.02), 'z'))
+      internals.add(valve(0.11, mat(0x2f6f9f, 0.4, 0.45), new THREE.Vector3(left + 0.55, cy + 1.15, depth / 2 + 0.02), 'z'))
       const actuator = new THREE.Group()
       actuator.position.set(left + 0.55, cy + 1.15, depth / 2 + 0.24)
       actuator.add(box(0.26, 0.26, 0.24, dark, 0, 0, 0))
@@ -840,7 +849,7 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
         }
       }
       for (const dz of [-0.76, 0.76]) {
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.09, 10, 36), frameMat)
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.09, 10, 36), fanShell)
         rim.position.set(cx, cy + 0.3, dz)
         rim.castShadow = true
         internals.add(rim)
@@ -861,7 +870,7 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
       internals.add(wheel)
       fanWheel = wheel
       internals.add(box(1.25, 0.14, 0.9, dark, cx + 0.95, botY + 0.94, -0.95))
-      const motor = cyl(0.32, 0.32, 1.0, dark, cx + 1.1, botY + 1.3, -0.95, 22)
+      const motor = cyl(0.32, 0.32, 1.0, motorMat, cx + 1.1, botY + 1.3, -0.95, 22)
       motor.rotation.x = Math.PI / 2
       internals.add(motor)
       internals.add(box(0.7, 0.48, 0.6, yellow, cx + 0.5, botY + 0.64, -0.95))
@@ -902,9 +911,9 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
 
   // 出风管：方变圆 + 法兰 + 出口格栅
   const ductX = totalLength / 2 - 1.05
-  group.add(tagPart(box(1.85, 0.85, 2.0, casing, ductX, topY + 0.44, 0), 'duct', '出风管'))
-  group.add(tagPart(box(0.92, 0.55, 1.05, casing, ductX, topY + 1.12, 0), 'duct', '出风管'))
-  group.add(tagPart(cyl(0.84, 0.84, 2.0, casing, ductX, topY + 2.38, 0, 30), 'duct', '出风管'))
+  group.add(tagPart(box(1.85, 0.85, 2.0, ductMat, ductX, topY + 0.44, 0), 'duct', '出风管'))
+  group.add(tagPart(box(0.92, 0.55, 1.05, ductMat, ductX, topY + 1.12, 0), 'duct', '出风管'))
+  group.add(tagPart(cyl(0.84, 0.84, 2.0, ductMat, ductX, topY + 2.38, 0, 30), 'duct', '出风管'))
   for (let index = 0; index < 3; index += 1) {
     group.add(box(1.93, 0.06, 2.08, frameMat, ductX, topY + 0.18 + index * 0.29, 0))
   }
@@ -937,7 +946,8 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
   // 控制柜
   const cabinet = new THREE.Group()
   cabinet.position.set(-totalLength / 2 - 0.9, 0, depth / 2 + 0.1)
-  cabinet.add(box(1.2, 2.0, 0.62, casing, 0, 1.32, 0))
+  cabinet.add(box(1.2, 2.0, 0.62, cabinetMat, 0, 1.32, 0))
+  cabinet.add(box(1.09, 1.86, 0.02, mat(0x697581, 0.44, 0.45), 0, 1.32, 0.32))
   cabinet.add(box(1.28, 0.1, 0.7, dark, 0, 0.28, 0))
   cabinet.add(box(0.7, 0.44, 0.03, screen, 0, 1.68, 0.33))
   cabinet.add(box(0.64, 0.05, 0.02, dark, 0, 1.16, 0.33))
