@@ -517,6 +517,18 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
   const insulation = mat(0xdfe4ea, 0.82, 0.12)
   const filterMat = mat(0xe3e7e3, 0.85, 0.06)
   const filterBagMat = mat(0xb9d3bf, 0.84, 0.08)
+  const freshLampMat = emissiveMat(0x22c55e, 1.1)
+  const fanLampMat = emissiveMat(0x22c55e, 1.1)
+  const heatZoneMat = new THREE.MeshStandardMaterial({
+    color: 0xffb066,
+    emissive: new THREE.Color(0xff7a1a),
+    emissiveIntensity: 0.9,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+    roughness: 0.9,
+    metalness: 0,
+  })
   const baseMat = mat(0x1b232c, 0.8, 0.3)
   const yellow = mat(0xc9a227, 0.55, 0.3)
   const screen = emissiveMat(0x22d3ee, 1.1)
@@ -580,6 +592,10 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
   ]
   const totalLength = sections.reduce((sum, item) => sum + item.length, 0)
 
+  // 电加热热区（运行时显示橙色光晕）
+  const heatZone = box(1.6, 2.0, depth - 1.15, heatZoneMat, 0, 0, 0)
+  heatZone.visible = false
+
   // 基础：混凝土台 + 槽钢底盘 + 机组就位线
   group.add(box(totalLength + 2.0, 0.14, depth + 2.3, baseMat, 0, 0.07, 0))
   group.add(box(totalLength + 0.4, 0.18, depth + 0.46, dark, 0, baseH - 0.09, 0))
@@ -602,11 +618,14 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
   let coilNeedle: THREE.Group | null = null
   let filterNeedle: THREE.Group | null = null
 
+  const sectionCenter: Record<string, number> = {}
+
   let cursor = -totalLength / 2
   sections.forEach((section, index) => {
     const left = cursor
     const right = left + section.length
     const cx = (left + right) / 2
+    sectionCenter[section.id] = cx
     const shell = new THREE.Group()
     const internals = new THREE.Group()
 
@@ -654,10 +673,13 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
         freshPivots.push(pivot)
       }
       internals.add(box(0.04, 2.3, 0.04, steel, left + 0.85, cy, -depth / 2 + 0.34))
-      internals.add(box(0.26, 0.34, 0.26, dark, left + 0.85, cy + 1.4, -depth / 2 + 0.32))
-      const shaft = cyl(0.045, 0.045, 0.5, steel, left + 0.85, cy + 1.4, -depth / 2 + 0.6, 10)
+      internals.add(box(0.28, 0.36, 0.28, dark, left + 0.85, cy + 1.38, depth / 2 - 0.34))
+      const shaft = cyl(0.045, 0.045, 0.5, steel, left + 0.85, cy + 1.38, depth / 2 - 0.62, 10)
       shaft.rotation.x = Math.PI / 2
       internals.add(shaft)
+      const freshLamp = cyl(0.06, 0.06, 0.04, freshLampMat, left + 0.85, cy + 1.6, depth / 2 - 0.34, 12)
+      freshLamp.rotation.x = Math.PI / 2
+      internals.add(freshLamp)
     }
 
     if (index === 1) {
@@ -695,13 +717,13 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
       // 压差表（指针随报警偏转）
       const dialGroup = new THREE.Group()
       dialGroup.position.set(cx + 0.5, cy + 0.95, depth / 2 - 0.02)
-      const face = cyl(0.18, 0.18, 0.05, mat(0xeef2f6, 0.4, 0.2), 0, 0, 0, 20)
+      const face = cyl(0.24, 0.24, 0.05, mat(0xeef2f6, 0.4, 0.2), 0, 0, 0, 20)
       face.rotation.x = Math.PI / 2
       dialGroup.add(face)
-      dialGroup.add(cyl(0.185, 0.185, 0.03, dark, 0, 0, -0.02, 20))
+      dialGroup.add(cyl(0.245, 0.245, 0.03, dark, 0, 0, -0.02, 20))
       const needlePivot = new THREE.Group()
       needlePivot.position.set(0, 0, 0.03)
-      needlePivot.add(box(0.024, 0.14, 0.02, mat(0xc02f2f, 0.5, 0.3), 0, 0.055, 0))
+      needlePivot.add(box(0.026, 0.19, 0.02, mat(0xc02f2f, 0.5, 0.3), 0, 0.075, 0))
       needlePivot.rotation.z = 0.35
       dialGroup.add(needlePivot)
       internals.add(dialGroup)
@@ -710,6 +732,7 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
       internals.add(box(0.22, 0.07, 0.22, dark, cx - 0.5, cy + 1.28, depth / 2 - 0.08))
       internals.add(cyl(0.095, 0.095, 0.18, alarmMat, cx - 0.5, cy + 1.4, depth / 2 - 0.08, 16))
       internals.add(cyl(0.1, 0.1, 0.04, mat(0x2f1a1a, 0.4, 0.4), cx - 0.5, cy + 1.5, depth / 2 - 0.08, 16))
+      internals.add(box(1.9, 0.1, 0.05, alarmMat, cx + 0.45, topY - 0.18, depth / 2 - 0.03))
     }
 
     if (index === 3) {
@@ -761,13 +784,13 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
       internals.add(valve(0.11, mat(0x2f6f9f, 0.4, 0.45), new THREE.Vector3(left + 0.55, cy + 1.15, depth / 2 + 0.02), 'z'))
       const actuator = new THREE.Group()
       actuator.position.set(left + 0.55, cy + 1.15, depth / 2 + 0.24)
-      actuator.add(box(0.26, 0.26, 0.24, dark, 0, 0, 0))
-      const actuatorFace = cyl(0.12, 0.12, 0.04, mat(0xeef2f6, 0.4, 0.2), 0, 0, 0.14, 18)
+      actuator.add(box(0.32, 0.32, 0.26, dark, 0, 0, 0))
+      const actuatorFace = cyl(0.16, 0.16, 0.04, mat(0xeef2f6, 0.4, 0.2), 0, 0, 0.15, 18)
       actuatorFace.rotation.x = Math.PI / 2
       actuator.add(actuatorFace)
       const actuatorNeedle = new THREE.Group()
-      actuatorNeedle.position.set(0, 0, 0.16)
-      actuatorNeedle.add(box(0.02, 0.095, 0.02, mat(0x2f6fd0, 0.5, 0.3), 0, 0.04, 0))
+      actuatorNeedle.position.set(0, 0, 0.17)
+      actuatorNeedle.add(box(0.022, 0.13, 0.02, mat(0x2f6fd0, 0.5, 0.3), 0, 0.055, 0))
       actuator.add(actuatorNeedle)
       internals.add(actuator)
       coilNeedle = actuatorNeedle
@@ -786,7 +809,7 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
       // 电加热器：翅片电热管 + 接线盒 + 温控与高温保护
       for (let row = 0; row < 3; row += 1) {
         for (let col = 0; col < 5; col += 1) {
-          const heaterTube = cyl(0.05, 0.05, depth - 1.1, heaterMat, left + 0.6 + col * 0.3, cy - 0.75 + row * 0.75, 0, 10)
+          const heaterTube = cyl(0.062, 0.062, depth - 1.1, heaterMat, left + 0.6 + col * 0.3, cy - 0.75 + row * 0.75, 0, 10)
           heaterTube.rotation.x = Math.PI / 2
           internals.add(heaterTube)
         }
@@ -796,6 +819,8 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
         internals.add(box(1.62, 2.0, 0.016, alu, left + 0.55 + finIndex * 0.24, cy, depth / 2 - 1.2))
       }
       internals.add(box(0.5, 0.42, 0.3, dark, left + 0.55, cy + 1.4, -depth / 2 + 0.35))
+      heatZone.position.set(cx, cy, 0)
+      internals.add(heatZone)
       internals.add(box(0.34, 0.24, 0.2, casingDark, left + 1.4, botY + 0.5, depth / 2 - 0.12))
       const heaterLamp = cyl(0.03, 0.03, 0.02, screen, left + 1.33, botY + 0.54, depth / 2 - 0.01, 10)
       heaterLamp.rotation.x = Math.PI / 2
@@ -877,6 +902,9 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
       for (let ribIndex = 0; ribIndex < 4; ribIndex += 1) {
         internals.add(box(0.05, height - 0.5, 0.12, rubber, right - 0.16, cy, -1.45 + ribIndex * 0.97))
       }
+      const fanLamp = cyl(0.07, 0.07, 0.05, fanLampMat, cx, topY - 0.34, depth / 2 - 0.2, 12)
+      fanLamp.rotation.x = Math.PI / 2
+      internals.add(fanLamp)
     }
 
     if (index === 7) {
@@ -908,6 +936,73 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
     group.add(nameplate(section.name, new THREE.Vector3(cx, topY - 0.16, depth / 2 + 0.03), 0.34))
     cursor = right
   })
+
+  // 运行状态浮标：随控制项实时刷新
+  interface StatusTag {
+    ctx: CanvasRenderingContext2D | null
+    canvas: HTMLCanvasElement
+    texture: THREE.CanvasTexture
+    title: string
+  }
+  const makeStatusTag = (title: string, x: number, z: number): StatusTag => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 512
+    canvas.height = 148
+    const ctx = canvas.getContext('2d')
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.colorSpace = THREE.SRGBColorSpace
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }))
+    sprite.position.set(x, topY + 0.86, z)
+    sprite.scale.set(2.25, 0.65, 1)
+    group.add(sprite)
+    return { ctx, canvas, texture, title }
+  }
+  const paintTag = (tag: StatusTag, value: string, tone: string): void => {
+    const { ctx, canvas, texture, title } = tag
+    if (ctx == null) {
+      return
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    ctx.fillStyle = 'rgba(8, 18, 30, 0.88)'
+    ctx.fillRect(4, 4, canvas.width - 8, canvas.height - 8)
+    ctx.strokeStyle = tone
+    ctx.lineWidth = 6
+    ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8)
+    ctx.fillStyle = '#8ea6bd'
+    ctx.font = '32px "Microsoft YaHei", "PingFang SC", sans-serif'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(title, 26, 40)
+    ctx.fillStyle = '#eef6ff'
+    ctx.font = 'bold 56px "Microsoft YaHei", "PingFang SC", sans-serif'
+    ctx.fillText(value, 26, 98)
+    texture.needsUpdate = true
+  }
+  const freshTag = makeStatusTag('新风阀', sectionCenter['section-fresh'] ?? 0, -0.4)
+  const coilTag = makeStatusTag('冷水阀开度', sectionCenter['section-coil'] ?? 0, -0.4)
+  const filterTag = makeStatusTag('过滤压差', sectionCenter['section-filter'] ?? 0, -0.4)
+  const heaterTag = makeStatusTag('电加热', sectionCenter['section-heat'] ?? 0, -0.4)
+  const fanTag = makeStatusTag('送风机', sectionCenter['section-fan'] ?? 0, -0.4)
+  const refreshTags = (): void => {
+    paintTag(
+      freshTag,
+      runtime.freshDamper > 0 ? `开 ${Math.round(runtime.freshDamper)}%` : '关闭',
+      runtime.freshDamper > 0 ? '#22c55e' : '#64748b',
+    )
+    paintTag(coilTag, `${Math.round(runtime.coilValve)}%`, runtime.coilValve > 8 ? '#38bdf8' : '#64748b')
+    paintTag(
+      filterTag,
+      runtime.filterAlarm ? '压差报警' : '压差正常',
+      runtime.filterAlarm ? '#ef4444' : '#22c55e',
+    )
+    paintTag(heaterTag, runtime.heaterOn ? '加热中' : '停止', runtime.heaterOn ? '#f97316' : '#64748b')
+    paintTag(
+      fanTag,
+      runtime.fanOn ? `${Math.round(runtime.fanSpeed)} Hz` : '停止',
+      runtime.fanOn ? '#22c55e' : '#64748b',
+    )
+  }
+  refreshTags()
 
   // 出风管：方变圆 + 法兰 + 出口格栅
   const ductX = totalLength / 2 - 1.05
@@ -969,6 +1064,7 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
     radius: 16,
     setState: (state) => {
       Object.assign(runtime, state)
+      refreshTags()
     },
     update: (elapsed) => {
       const delta = Math.min(0.06, Math.max(0.001, elapsed - lastElapsed))
@@ -1045,6 +1141,13 @@ function buildAhu(): Omit<EquipmentScene, 'parts'> {
         const t = (elapsed * 0.42 + Number(wave.userData.offset ?? 0)) % 1
         wave.position.set(Number(wave.userData.x ?? 0), cy - 0.8 + t * 2.4, Number(wave.userData.z ?? 0))
         wave.scale.setScalar(0.6 + t * 1.2)
+      }
+      // 指示灯与热区光晕
+      freshLampMat.emissiveIntensity = runtime.freshDamper > 0 ? 1.3 : 0.04
+      fanLampMat.emissiveIntensity = runtime.fanOn ? 1.3 : 0.04
+      heatZone.visible = runtime.heaterOn
+      if (runtime.heaterOn) {
+        heatZoneMat.opacity = 0.1 + Math.abs(Math.sin(elapsed * 3.2)) * 0.14
       }
     },
   }
