@@ -54,7 +54,9 @@
         </ul>
 
         <p class="panel-note">
-          模型为演示用精细建模，参数为随时间波动的模拟值；接入真实点位后可替换为实时数据。
+          当前为内置精细建模，参数为模拟值。把专业模型放到
+          <code>web/public/models/equipment/{chiller | ahu | heatpump}.glb</code>
+          后刷新页面即可自动替换为外部三维资产（自动缩放、落地、播放模型动画）。
         </p>
       </aside>
     </div>

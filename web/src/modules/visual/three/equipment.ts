@@ -1,4 +1,5 @@
 ﻿import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
 /** 可单独展示的设备类型。 */
 export type EquipmentKind = 'chiller' | 'ahu' | 'heatpump'
@@ -46,6 +47,24 @@ function cyl(
   segments = 28,
 ): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop, radiusBottom, height, segments), material)
+  mesh.position.set(x, y, z)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  return mesh
+}
+
+/** 圆角箱体：工业设备外壳的小倒角能显著提升真实感。 */
+function roundedBox(
+  w: number,
+  h: number,
+  d: number,
+  radius: number,
+  material: THREE.Material,
+  x = 0,
+  y = 0,
+  z = 0,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, radius), material)
   mesh.position.set(x, y, z)
   mesh.castShadow = true
   mesh.receiveShadow = true
@@ -266,8 +285,8 @@ function buildChillerPlant(): EquipmentScene {
     motor.rotation.z = Math.PI / 2
     group.add(motor)
     group.add(box(1.6, 1.1, 1.2, shellDark, item.x + 2.4, 3.6, chillerZ))
-    // 随机控制柜
-    group.add(box(1.1, 1.9, 0.6, shell, item.x + 4.3, 1.2, chillerZ + 2.4))
+    // 机载控制箱与屏幕
+    group.add(roundedBox(1.1, 1.9, 0.6, 0.05, shell, item.x + 4.3, 1.2, chillerZ + 2.4))
     group.add(box(0.6, 0.32, 0.05, screen, item.x + 4.3, 1.55, chillerZ + 2.73))
     // 回水干管 → 蒸发器进水口
     group.add(
@@ -478,8 +497,8 @@ function buildAhu(): EquipmentScene {
     const centerX = cursor + section.length / 2
     sectionCenters.push(centerX)
     const sectionMat = mat(section.color, 0.42, 0.35)
-    // 段体：箱体 + 段间框架
-    group.add(box(section.length - 0.12, height, depth, sectionMat, centerX, y, 0))
+    // 段体：圆角箱体 + 段间框架
+    group.add(roundedBox(section.length - 0.12, height, depth, 0.07, sectionMat, centerX, y, 0))
     for (const cz of [-depth / 2, depth / 2]) {
       group.add(box(0.14, height, 0.14, steel, cursor, y, cz))
       group.add(box(0.14, height, 0.14, steel, cursor + section.length, y, cz))
@@ -490,10 +509,11 @@ function buildAhu(): EquipmentScene {
     const doorWidth = Math.min(section.length - 0.6, 1.9)
     const isGlass = index === 2 || index === 4
     group.add(
-      box(
+      roundedBox(
         doorWidth,
         2.5,
-        0.06,
+        0.08,
+        0.03,
         isGlass ? glass : panel,
         centerX,
         y - 0.15,

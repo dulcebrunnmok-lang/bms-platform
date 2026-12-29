@@ -12,6 +12,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
 import { buildEquipment, type EquipmentKind, type EquipmentScene } from '../three/equipment'
+import { loadEquipmentAsset } from '../three/gltfAssets'
 
 const props = defineProps<{
   kind: EquipmentKind
@@ -155,9 +156,54 @@ function init(): void {
   clock = new THREE.Clock()
   fit()
   animate()
+  void tryAttachAsset()
 
   observer = new ResizeObserver(() => resize())
   observer.observe(host)
+}
+
+/** 若 public/models/equipment 下放了同名 GLB，则用专业模型替换程序化模型。 */
+async function tryAttachAsset(): Promise<void> {
+  const asset = await loadEquipmentAsset(props.kind)
+  if (asset == null || scene == null) {
+    return
+  }
+  if (current != null) {
+    scene.remove(current.group)
+    disposeObject(current.group)
+  }
+  const box = new THREE.Box3().setFromObject(asset.scene)
+  const size = box.getSize(new THREE.Vector3())
+  const center = box.getCenter(new THREE.Vector3())
+  const mixer = asset.animations.length > 0 ? new THREE.AnimationMixer(asset.scene) : null
+  if (mixer != null) {
+    for (const clip of asset.animations) {
+      mixer.clipAction(clip).play()
+    }
+  }
+  current = {
+    group: asset.scene,
+    center,
+    radius: Math.max(size.x, size.y, size.z) * 0.62,
+    update: () => mixer?.update(1 / 60),
+  }
+  scene.add(asset.scene)
+  fit()
+}
+
+function disposeObject(object: THREE.Object3D): void {
+  object.traverse((child) => {
+    const mesh = child as THREE.Mesh
+    mesh.geometry?.dispose()
+    const material = mesh.material
+    if (Array.isArray(material)) {
+      for (const item of material) {
+        item.dispose()
+      }
+    } else if (material != null) {
+      material.dispose()
+    }
+  })
 }
 
 function fit(): void {
