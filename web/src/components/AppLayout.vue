@@ -149,6 +149,7 @@ const groups: NavGroup[] = [
     title: '可视化',
     items: [
       { to: '/visual', label: '可视化总览', permission: 'gfx:graphic:read', exact: true },
+      { to: '/visual/equipment', label: '设备三维模型', permission: 'gfx:graphic:read' },
       { to: '/graphics', label: '组态画面', permission: 'gfx:graphic:read' },
     ],
   },

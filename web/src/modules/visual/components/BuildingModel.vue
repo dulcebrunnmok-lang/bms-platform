@@ -28,6 +28,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
 import type { FloorModel, FloorStats } from '../model/buildingModel'
@@ -187,12 +188,22 @@ function buildScene(): void {
   const width = Math.max(1, host.clientWidth)
   const height = Math.max(1, host.clientHeight)
 
+  // 路由往返时清掉残留画布，避免同一容器复用不同类型的 2D 上下文
+  for (const node of [...host.querySelectorAll('canvas')]) {
+    node.remove()
+  }
+
   scene = new THREE.Scene()
   scene.fog = new THREE.Fog(0x0a1424, 120, 260)
 
   camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 600)
 
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  } catch {
+    renderer = null
+    return
+  }
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
   renderer.setSize(width, height)
   renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -200,6 +211,13 @@ function buildScene(): void {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   host.appendChild(renderer.domElement)
+
+  // 室内环境贴图：玻璃幕墙与金属构件产生真实反射
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  const roomEnvironment = new RoomEnvironment()
+  scene.environment = pmrem.fromScene(roomEnvironment, 0.04).texture
+  roomEnvironment.dispose()
+  pmrem.dispose()
 
   controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
@@ -517,6 +535,16 @@ function buildRoomOpenings(
     emissiveIntensity: 0.45,
     roughness: 0.7,
   })
+  const curtainMaterial = new THREE.MeshStandardMaterial({
+    color: 0xa8dcff,
+    transparent: true,
+    opacity: 0.16,
+    metalness: 0.95,
+    roughness: 0.06,
+    envMapIntensity: 1.6,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
 
   const faces: { axis: 'x' | 'z'; sign: 1 | -1 }[] = []
   if (room.y <= 0.02) {
@@ -548,6 +576,20 @@ function buildRoomOpenings(
       }
       group.add(window)
     }
+
+    // 整面玻璃幕墙（带环境反射），窗带嵌在其后
+    const curtain = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.max(0.8, span - 0.5), box.height * 0.82),
+      curtainMaterial,
+    )
+    if (face.axis === 'z') {
+      curtain.position.set(box.centerX, box.baseY + box.height * 0.55, box.centerZ + face.sign * (box.depth / 2 + 0.07))
+      curtain.rotation.y = face.sign > 0 ? 0 : Math.PI
+    } else {
+      curtain.position.set(box.centerX + face.sign * (box.width / 2 + 0.07), box.baseY + box.height * 0.55, box.centerZ)
+      curtain.rotation.y = face.sign > 0 ? Math.PI / 2 : -Math.PI / 2
+    }
+    group.add(curtain)
   }
 
   // 上排房间朝 +z 开走廊门，下排房间朝 -z
@@ -682,6 +724,52 @@ function buildPodium(): THREE.Group {
   )
   edge.position.copy(podium.position)
   group.add(edge)
+
+  // 台阶
+  const stepMaterial = new THREE.MeshStandardMaterial({ color: 0x16324a, roughness: 0.7, metalness: 0.3 })
+  for (let index = 0; index < 3; index += 1) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(12 - index * 1.6, 0.18, 1.1), stepMaterial)
+    step.position.set(0, -0.15 + index * 0.18, BUILDING_D / 2 + 2.6 + index * 0.9)
+    step.receiveShadow = true
+    group.add(step)
+  }
+
+  // 绿化与庭院灯
+  const hedgeMaterial = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.95 })
+  for (const [hx, hz] of [
+    [-14, 7.5],
+    [14, 7.5],
+    [-14, -7.5],
+    [14, -7.5],
+  ]) {
+    const hedge = new THREE.Mesh(new THREE.BoxGeometry(6, 0.7, 1.4), hedgeMaterial)
+    hedge.position.set(hx, 0.35, hz)
+    hedge.castShadow = true
+    group.add(hedge)
+  }
+
+  const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.3 })
+  const lampMaterial = new THREE.MeshStandardMaterial({
+    color: 0xfff3c4,
+    emissive: new THREE.Color(0xfde68a),
+    emissiveIntensity: 1.4,
+  })
+  for (const [lx, lz] of [
+    [-16, 12],
+    [16, 12],
+    [-16, -12],
+    [16, -12],
+  ]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 4.2, 10), poleMaterial)
+    pole.position.set(lx, 1.8, lz)
+    group.add(pole)
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 14), lampMaterial)
+    lamp.position.set(lx, 3.95, lz)
+    group.add(lamp)
+    const glowLight = new THREE.PointLight(0xfde68a, 4, 12)
+    glowLight.position.set(lx, 3.9, lz)
+    group.add(glowLight)
+  }
   return group
 }
 
@@ -696,6 +784,31 @@ function buildRoof(floorCount: number): THREE.Group {
   deck.receiveShadow = true
   deck.castShadow = true
   group.add(deck)
+
+  // 屋顶女儿墙
+  const parapetMaterial = new THREE.MeshStandardMaterial({
+    color: 0x24435c,
+    roughness: 0.6,
+    metalness: 0.4,
+  })
+  const halfW = (BUILDING_W * 0.97) / 2
+  const halfD = (BUILDING_D * 0.97) / 2
+  const parapets: [number, number, number, number][] = [
+    [0, -halfD, BUILDING_W * 0.97, 0.24],
+    [0, halfD, BUILDING_W * 0.97, 0.24],
+  ]
+  for (const [x, z, w, d] of parapets) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, d), parapetMaterial)
+    wall.position.set(x, y + 0.75, z)
+    wall.castShadow = true
+    group.add(wall)
+  }
+  for (const x of [-halfW, halfW]) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.9, BUILDING_D * 0.97), parapetMaterial)
+    wall.position.set(x, y + 0.75, 0)
+    wall.castShadow = true
+    group.add(wall)
+  }
 
   const equipmentMaterial = new THREE.MeshStandardMaterial({
     color: 0x1f4e6b,
@@ -902,6 +1015,7 @@ function disposeScene(): void {
   observer = null
   if (renderer != null) {
     renderer.domElement.removeEventListener('pointerdown', onPointerDown)
+    renderer.forceContextLoss()
     renderer.dispose()
     renderer.domElement.remove()
     renderer = null

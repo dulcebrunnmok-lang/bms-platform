@@ -61,6 +61,12 @@ const router = createRouter({
           meta: { title: '可视化总览', permission: 'gfx:graphic:read' },
         },
         {
+          path: 'visual/equipment',
+          name: 'visual-equipment',
+          component: () => import('@/modules/visual/views/EquipmentModelsView.vue'),
+          meta: { title: '设备三维模型', permission: 'gfx:graphic:read' },
+        },
+        {
           path: 'graphics',
           name: 'graphics',
           component: () => import('@/modules/graphic/views/GraphicListView.vue'),
