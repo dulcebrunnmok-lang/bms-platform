@@ -187,7 +187,7 @@
 
           <p class="card-foot">
             <template v-if="sceneMode === 'plant'">
-              冷冻机房等距模型 · 机组 3 台 · 水泵 6 台 · 储罐 4 座 · 风冷机组 3 台 ·
+              冷冻机房等距模型 · 冷水机组 3 台 · 水泵 6 台 · 冷却塔 2 台 · 板式换热器 2 台 · 定压罐 1 座 ·
               <span class="text-ok">拖拽可旋转视角</span>
             </template>
             <template v-else-if="sceneMode === 'floor'">
