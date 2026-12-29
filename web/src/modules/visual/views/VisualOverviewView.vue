@@ -4,11 +4,11 @@
       <div>
         <h2 class="page-title">可视化总览</h2>
         <p class="page-subtitle">
-          3D 楼栋与 2.5D 等距场景联动展示；场景内容取自已发布的组态画面，实时值由推送驱动
+          3D 楼栋模型按楼层与房间体量建模，选中楼层后联动 2.5D 等距模型与实时数据，可直达楼层精细化设计
         </p>
       </div>
       <div class="toolbar">
-        <el-button :loading="loading || runtimeLoading" @click="reloadAll()">刷新</el-button>
+        <el-button :loading="loading" @click="reloadAll()">刷新</el-button>
         <el-button @click="toggleFullscreen">{{ isFullscreen ? '退出全屏' : '全屏' }}</el-button>
       </div>
     </header>
@@ -33,37 +33,108 @@
       </div>
 
       <div class="board-main">
-        <section class="board-card board-card--building">
+        <section class="board-card board-card--model">
           <header class="card-head">
-            <h3>3D 楼栋</h3>
+            <h3>3D 楼栋模型</h3>
             <label class="card-switch">
               <el-switch v-model="autoRotate" size="small" />
               <span>自动旋转</span>
             </label>
           </header>
-          <Building3D
-            v-model="selectedFloorId"
+          <BuildingModel
             :floors="floors"
+            :selected-id="selectedFloorId"
+            :stats="floorStats"
             :auto-rotate="autoRotate"
+            @select="onSelectFloor"
           />
-          <p class="card-foot">
-            {{
-              selectedFloor == null
-                ? '点击楼层查看详情'
-                : `${selectedFloor.name}：下级节点 ${selectedFloor.deviceCount} 个`
-            }}
-          </p>
         </section>
 
+        <aside class="board-card board-card--detail">
+          <header class="card-head">
+            <h3>{{ selectedFloor?.name ?? '楼层详情' }}</h3>
+            <el-tag v-if="selectedFloor != null" size="small" type="info">
+              {{ selectedFloor.code }}
+            </el-tag>
+          </header>
+
+          <template v-if="selectedFloor != null">
+            <div class="detail-stats">
+              <div class="stat">
+                <span class="stat-value">{{ detailStats.areaM2 }}</span>
+                <span class="stat-label">面积 m²</span>
+              </div>
+              <div class="stat">
+                <span class="stat-value">{{ detailStats.roomCount }}</span>
+                <span class="stat-label">房间</span>
+              </div>
+              <div class="stat">
+                <span class="stat-value">{{ detailStats.equipCount }}</span>
+                <span class="stat-label">设备</span>
+              </div>
+              <div class="stat">
+                <span class="stat-value">{{ detailStats.pointCount }}</span>
+                <span class="stat-label">点位</span>
+              </div>
+              <div class="stat">
+                <span class="stat-value" :class="{ 'tone-alarm': detailStats.alarmCount > 0 }">
+                  {{ detailStats.alarmCount }}
+                </span>
+                <span class="stat-label">告警</span>
+              </div>
+            </div>
+
+            <h4 class="detail-sub">房间分布</h4>
+            <ul class="room-list">
+              <li v-for="room in roomRows" :key="room.id" :class="{ alarm: room.alarm }">
+                <span class="room-dot" :style="{ background: room.color }"></span>
+                <span class="room-name">{{ room.name }}</span>
+                <span class="room-usage">{{ room.usageText }}</span>
+                <span class="room-area">{{ room.areaM2 }} m²</span>
+                <span class="room-devices">{{ room.deviceCount }}</span>
+              </li>
+              <li v-if="roomRows.length === 0" class="empty-line">该楼层没有房间节点</li>
+            </ul>
+
+            <h4 class="detail-sub">设备实时值</h4>
+            <ul class="device-list">
+              <li v-for="device in deviceRows" :key="device.id">
+                <span class="device-name">{{ device.name }}</span>
+                <span class="device-point">{{ device.pointName }}</span>
+                <span class="device-value" :class="device.tone">{{ device.valueText }}</span>
+              </li>
+              <li v-if="deviceRows.length === 0" class="empty-line">该楼层暂无设备</li>
+            </ul>
+
+            <el-button
+              class="detail-action"
+              type="primary"
+              size="small"
+              :loading="openingDesign"
+              @click="openFloorDesign"
+            >
+              进入 {{ selectedFloor.name }} 精细化设计
+            </el-button>
+          </template>
+          <p v-else class="detail-empty">在左侧 3D 楼栋中点击楼层查看详情</p>
+        </aside>
+      </div>
+
+      <div class="board-lower">
         <section class="board-card board-card--scene">
           <header class="card-head">
-            <h3>2.5D 等距场景</h3>
+            <h3>2.5D 楼层等距模型</h3>
             <div class="card-tools">
+              <el-radio-group v-model="sceneMode" size="small">
+                <el-radio-button value="floor">楼层模型</el-radio-button>
+                <el-radio-button value="graphic">组态画面</el-radio-button>
+              </el-radio-group>
               <el-select
+                v-if="sceneMode === 'graphic'"
                 v-model="selectedGraphicId"
                 size="small"
                 placeholder="选择已发布画面"
-                style="width: 190px"
+                style="width: 180px"
                 @change="onGraphicChange"
               >
                 <el-option
@@ -73,14 +144,18 @@
                   :value="item.id"
                 />
               </el-select>
-              <el-radio-group v-model="mode" size="small">
-                <el-radio-button value="iso">2.5D</el-radio-button>
-                <el-radio-button value="flat">平面</el-radio-button>
-              </el-radio-group>
             </div>
           </header>
 
-          <IsoStage :mode="mode" class="scene-stage">
+          <IsoFloor
+            v-if="sceneMode === 'floor'"
+            :floor-name="selectedFloor?.name ?? ''"
+            :floor-no="selectedFloor?.floorNo ?? 0"
+            :rooms="isoRooms"
+            :total-area="detailStats.areaM2"
+          />
+
+          <IsoStage v-else mode="iso">
             <div v-if="content != null" class="scene-canvas" v-loading="runtimeLoading">
               <GraphicCanvas
                 :content="content"
@@ -92,20 +167,21 @@
             <div v-else class="scene-empty">
               <p>暂无可用画面</p>
               <p class="scene-empty-hint">
-                先到「组态画面」导入内置模板或新建画面并发布，然后回到本页选择
+                先把组态画面发布，再回到本页通过「组态画面」查看等距场景
               </p>
               <el-button size="small" @click="goGraphics">前往组态画面</el-button>
             </div>
           </IsoStage>
 
           <p class="card-foot">
-            <template v-if="content != null">
-              点位 {{ pointCount }} 个 · 发布版本 v{{ publishedVersion }} ·
+            <template v-if="sceneMode === 'floor'">
+              {{ selectedFloor?.name ?? '未选择楼层' }} · 房间 {{ detailStats.roomCount }} 个 · 设备
+              {{ detailStats.equipCount }} 台 · 点位 {{ detailStats.pointCount }} 个 ·
               <span :class="realtime.isCommunicationLost ? 'text-warn' : 'text-ok'">
                 {{ realtime.isCommunicationLost ? '通讯中断，显示最后值' : '实时通讯正常' }}
               </span>
             </template>
-            <template v-else>选择画面后可查看等距场景</template>
+            <template v-else> 已发布画面 {{ publishedGraphics.length }} 个 </template>
           </p>
         </section>
 
@@ -120,7 +196,7 @@
                 {{ levelLabel(alarm.level) }}
               </span>
               <div class="alarm-body">
-                <p class="alarm-title">点位 {{ shortId(alarm.pointId) }}</p>
+                <p class="alarm-title">{{ alarmTitle(alarm) }}</p>
                 <p class="alarm-meta">
                   {{ formatTime(alarm.triggeredAt) }}
                   <span v-if="(alarm.occurrenceCount ?? 1) > 1">× {{ alarm.occurrenceCount }}</span>
@@ -143,7 +219,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { alarmApi } from '@/api/alarm'
-import { assetApi, type SpaceNode } from '@/api/assets'
+import { assetApi, type Equipment, type Point } from '@/api/assets'
 import { energyApi, type EnergyKpiItem } from '@/api/energy'
 import { graphicApi, type Graphic } from '@/api/graphics'
 import { ApiError } from '@/api/http'
@@ -152,20 +228,25 @@ import { useGraphicRuntime } from '@/graphic-engine/useGraphicRuntime'
 import { useAuthStore } from '@/stores/auth'
 import { useRealtimeStore } from '@/stores/realtime'
 
-import Building3D from '../components/Building3D.vue'
+import BuildingModel from '../components/BuildingModel.vue'
+import IsoFloor from '../components/IsoFloor.vue'
 import IsoStage from '../components/IsoStage.vue'
+import {
+  collectFloors,
+  usageColor,
+  usageLabel,
+  type FloorModel,
+  type FloorStats,
+  type IsoRoom,
+} from '../model/buildingModel'
 
 type ActiveAlarm = Awaited<ReturnType<typeof alarmApi.active>>[number]
-
-interface FloorItem {
-  id: string
-  name: string
-  deviceCount: number
-}
 
 const LEVEL_LABELS: Record<number, string> = { 1: '紧急', 2: '重要', 3: '次要', 4: '提示' }
 
 const REFRESH_INTERVAL = 30_000
+
+const SUBSCRIBE_VIEW = 'visual-board'
 
 const auth = useAuthStore()
 
@@ -180,8 +261,6 @@ const {
   symbols,
   loading: runtimeLoading,
   errorMessage: runtimeError,
-  pointCount,
-  publishedVersion,
   load,
   clear,
 } = useGraphicRuntime()
@@ -190,21 +269,27 @@ const loading = ref(false)
 
 const errorMessage = ref<string | null>(null)
 
-const graphics = ref<Graphic[]>([])
+const openingDesign = ref(false)
 
-const selectedGraphicId = ref<string | null>(null)
-
-const floors = ref<FloorItem[]>([])
+const floors = ref<FloorModel[]>([])
 
 const selectedFloorId = ref<string | null>(null)
+
+const equipments = ref<Equipment[]>([])
+
+const points = ref<Point[]>([])
 
 const alarms = ref<ActiveAlarm[]>([])
 
 const kpiItems = ref<EnergyKpiItem[]>([])
 
-const mode = ref<'iso' | 'flat'>('iso')
+const graphics = ref<Graphic[]>([])
 
-const autoRotate = ref(false)
+const selectedGraphicId = ref<string | null>(null)
+
+const sceneMode = ref<'floor' | 'graphic'>('floor')
+
+const autoRotate = ref(true)
 
 const isFullscreen = ref(false)
 
@@ -212,19 +297,146 @@ const boardEl = ref<HTMLDivElement | null>(null)
 
 let timer: ReturnType<typeof setInterval> | null = null
 
-const publishedGraphics = computed(() =>
-  graphics.value.filter((item) => item.publishedVersion > 0),
-)
+let subscribedPoints: string[] = []
+
+/* ------------------------------ 楼层与聚合 ------------------------------ */
 
 const selectedFloor = computed(
   () => floors.value.find((item) => item.id === selectedFloorId.value) ?? null,
 )
 
+const equipById = computed(() => {
+  const map = new Map<string, Equipment>()
+  for (const item of equipments.value) {
+    map.set(item.id, item)
+  }
+  return map
+})
+
+/** 告警无空间字段：按设备的 spaceId 归属到楼层，识别不到的计入楼栋级。 */
+const alarmFloorMap = computed(() => {
+  const map: Record<string, number> = {}
+  for (const alarm of alarms.value) {
+    const floorId = floorIdOfEquipment(alarm.equipId ?? null)
+    if (floorId != null) {
+      map[floorId] = (map[floorId] ?? 0) + 1
+    }
+  }
+  return map
+})
+
+const floorStats = computed<Record<string, FloorStats>>(() => {
+  const result: Record<string, FloorStats> = {}
+  for (const floor of floors.value) {
+    const ids = new Set(floor.spaceIds)
+    let equipCount = 0
+    for (const item of equipments.value) {
+      if (ids.has(item.spaceId)) {
+        equipCount += 1
+      }
+    }
+    let pointCount = 0
+    for (const item of points.value) {
+      if (item.spaceId != null && ids.has(item.spaceId)) {
+        pointCount += 1
+      }
+    }
+    result[floor.id] = {
+      equipCount,
+      pointCount,
+      alarmCount: alarmFloorMap.value[floor.id] ?? 0,
+      areaM2: Math.round(floor.areaM2),
+      roomCount: floor.rooms.length,
+    }
+  }
+  return result
+})
+
+const detailStats = computed<FloorStats>(() => {
+  const floor = selectedFloor.value
+  if (floor == null) {
+    return { equipCount: 0, pointCount: 0, alarmCount: 0, areaM2: 0, roomCount: 0 }
+  }
+  return floorStats.value[floor.id] ?? { equipCount: 0, pointCount: 0, alarmCount: 0, areaM2: 0, roomCount: 0 }
+})
+
+/** 选中楼层下的设备（含其所属点位）。 */
+const floorEquipments = computed(() => {
+  const floor = selectedFloor.value
+  if (floor == null) {
+    return []
+  }
+  const ids = new Set(floor.spaceIds)
+  return equipments.value.filter((item) => ids.has(item.spaceId))
+})
+
+const roomRows = computed(() => {
+  const floor = selectedFloor.value
+  if (floor == null) {
+    return []
+  }
+  return floor.rooms.map((room) => {
+    const deviceCount = equipments.value.filter((item) => item.spaceId === room.id).length
+    return {
+      id: room.id,
+      name: room.name,
+      usageText: usageLabel(room.usageType),
+      color: usageColor(room.usageType),
+      areaM2: Math.round(room.areaM2),
+      deviceCount,
+      alarm: hasRoomAlarm(room.id),
+    }
+  })
+})
+
+const deviceRows = computed(() =>
+  floorEquipments.value.slice(0, 8).map((equipment) => {
+    const point = primaryPointOf(equipment.id)
+    return {
+      id: equipment.id,
+      name: equipment.name,
+      pointName: point?.name ?? '暂无点位',
+      valueText: point == null ? '—' : valueText(point),
+      tone: valueTone(equipment.id, point),
+    }
+  }),
+)
+
+const isoRooms = computed<IsoRoom[]>(() => {
+  const floor = selectedFloor.value
+  if (floor == null) {
+    return []
+  }
+  return floor.rooms.map((room) => ({
+    id: room.id,
+    name: room.name,
+    areaM2: room.areaM2,
+    usageText: usageLabel(room.usageType),
+    color: usageColor(room.usageType),
+    alarm: hasRoomAlarm(room.id),
+    x: room.x,
+    y: room.y,
+    width: room.width,
+    height: room.height,
+    devices: devicesOfRoom(room.id),
+  }))
+})
+
+const publishedGraphics = computed(() =>
+  graphics.value.filter((item) => item.publishedVersion > 0),
+)
+
+const floorPlanGraphics = computed(() => graphics.value.filter((item) => item.kind === 'FLOOR_PLAN'))
+
 const displayedAlarms = computed(() =>
   [...alarms.value]
-    .sort((left, right) => left.level - right.level || right.triggeredAt.localeCompare(left.triggeredAt))
+    .sort(
+      (left, right) => left.level - right.level || right.triggeredAt.localeCompare(left.triggeredAt),
+    )
     .slice(0, 12),
 )
+
+const totalRooms = computed(() => floors.value.reduce((sum, floor) => sum + floor.rooms.length, 0))
 
 const cards = computed(() => {
   const primary = kpiItems.value[0]
@@ -238,11 +450,11 @@ const cards = computed(() => {
       note: realtime.isCommunicationLost ? '请检查实时通道' : '实时推送已连接',
     },
     {
-      label: '实时点位',
-      value: String(Object.keys(realtime.values).length),
-      unit: '个',
+      label: '楼栋规模',
+      value: String(floors.value.length),
+      unit: '层',
       tone: '',
-      note: `当前场景订阅 ${pointCount.value} 个`,
+      note: `房间 ${totalRooms.value} 个 · 点位 ${points.value.length} 个`,
     },
     {
       label: '活动告警',
@@ -261,6 +473,8 @@ const cards = computed(() => {
   ]
 })
 
+/* ------------------------------ 数据加载 ------------------------------ */
+
 onMounted(() => {
   void reloadAll()
   timer = setInterval(() => {
@@ -275,14 +489,15 @@ onBeforeUnmount(() => {
     timer = null
   }
   document.removeEventListener('fullscreenchange', onFullscreenChange)
+  unsubscribeRealtime()
   clear()
 })
 
 watch(
   () => auth.activeProjectId,
   () => {
-    selectedGraphicId.value = null
     selectedFloorId.value = null
+    selectedGraphicId.value = null
     clear()
     void reloadAll()
   },
@@ -297,7 +512,7 @@ watch(runtimeError, (value) => {
 async function reloadAll(): Promise<void> {
   loading.value = true
   errorMessage.value = null
-  await Promise.all([loadGraphics(), loadSpaces(), refreshIndicators()])
+  await Promise.all([loadSpaces(), loadAssets(), refreshIndicators(), loadGraphics()])
   loading.value = false
 }
 
@@ -305,40 +520,12 @@ async function refreshIndicators(): Promise<void> {
   await Promise.all([loadAlarms(), loadKpi()])
 }
 
-async function loadGraphics(): Promise<void> {
-  try {
-    const page = await graphicApi.list({ page: 1, size: 100 })
-    graphics.value = page.items
-    const published = page.items.filter((item) => item.publishedVersion > 0)
-    const current = selectedGraphicId.value
-    if (current != null && published.some((item) => item.id === current)) {
-      await loadScene(current)
-      return
-    }
-    selectedGraphicId.value = published[0]?.id ?? null
-    await loadScene(selectedGraphicId.value)
-  } catch (error) {
-    errorMessage.value = toMessage(error, '加载画面列表失败')
-  }
-}
-
-async function loadScene(id: string | null): Promise<void> {
-  if (id == null) {
-    clear()
-    return
-  }
-  await load(id)
-}
-
-function onGraphicChange(value: string | null): void {
-  void loadScene(value)
-}
-
 async function loadSpaces(): Promise<void> {
   try {
     const tree = await assetApi.spaceTree()
     floors.value = collectFloors(tree)
-    if (selectedFloorId.value == null || !floors.value.some((item) => item.id === selectedFloorId.value)) {
+    const exists = floors.value.some((item) => item.id === selectedFloorId.value)
+    if (!exists) {
       selectedFloorId.value = floors.value[0]?.id ?? null
     }
   } catch (error) {
@@ -346,25 +533,18 @@ async function loadSpaces(): Promise<void> {
   }
 }
 
-function collectFloors(nodes: SpaceNode[]): FloorItem[] {
-  const result: FloorItem[] = []
-  const walk = (list: SpaceNode[]): void => {
-    for (const node of list) {
-      if (node.type === 'FLOOR') {
-        result.push({ id: node.id, name: node.name, deviceCount: countDescendants(node) })
-      }
-      if (node.children != null && node.children.length > 0) {
-        walk(node.children)
-      }
-    }
+async function loadAssets(): Promise<void> {
+  try {
+    const [equipPage, pointPage] = await Promise.all([
+      assetApi.listEquipments({ page: 1, size: 200 }),
+      assetApi.listPoints({ page: 1, size: 500 }),
+    ])
+    equipments.value = equipPage.items
+    points.value = pointPage.items
+    subscribeRealtime()
+  } catch (error) {
+    errorMessage.value = toMessage(error, '加载设备与点位失败')
   }
-  walk(nodes)
-  return result
-}
-
-function countDescendants(node: SpaceNode): number {
-  const children = node.children ?? []
-  return children.reduce((sum, child) => sum + 1 + countDescendants(child), 0)
 }
 
 async function loadAlarms(): Promise<void> {
@@ -385,6 +565,180 @@ async function loadKpi(): Promise<void> {
   }
 }
 
+async function loadGraphics(): Promise<void> {
+  try {
+    const page = await graphicApi.list({ page: 1, size: 100 })
+    graphics.value = page.items
+    const published = page.items.filter((item) => item.publishedVersion > 0)
+    if (!published.some((item) => item.id === selectedGraphicId.value)) {
+      selectedGraphicId.value = published[0]?.id ?? null
+      await loadScene(selectedGraphicId.value)
+    }
+  } catch (error) {
+    errorMessage.value = toMessage(error, '加载画面列表失败')
+  }
+}
+
+async function loadScene(id: string | null): Promise<void> {
+  if (id == null) {
+    clear()
+    return
+  }
+  await load(id)
+}
+
+function onGraphicChange(value: string | null): void {
+  void loadScene(value)
+}
+
+/* ------------------------------ 实时订阅 ------------------------------ */
+
+function subscribeRealtime(): void {
+  const ids = points.value.map((item) => item.id)
+  if (ids.length === 0) {
+    return
+  }
+  unsubscribeRealtime()
+  realtime.subscribeView(SUBSCRIBE_VIEW, ids)
+  subscribedPoints = ids
+}
+
+function unsubscribeRealtime(): void {
+  if (subscribedPoints.length === 0) {
+    return
+  }
+  realtime.unsubscribeView(SUBSCRIBE_VIEW)
+  subscribedPoints = []
+}
+
+/* ------------------------------ 楼层联动 ------------------------------ */
+
+function onSelectFloor(id: string): void {
+  selectedFloorId.value = id
+}
+
+function floorIdOfEquipment(equipId: string | null): string | null {
+  if (equipId == null) {
+    return null
+  }
+  const equipment = equipById.value.get(equipId)
+  if (equipment == null) {
+    return null
+  }
+  const floor = floors.value.find((item) => item.spaceIds.includes(equipment.spaceId))
+  return floor?.id ?? null
+}
+
+function primaryPointOf(equipId: string): Point | null {
+  return points.value.find((item) => item.equipId === equipId) ?? null
+}
+
+function hasRoomAlarm(roomId: string): boolean {
+  for (const alarm of alarms.value) {
+    const equipId = alarm.equipId ?? null
+    if (equipId == null) {
+      continue
+    }
+    const equipment = equipById.value.get(equipId)
+    if (equipment != null && equipment.spaceId === roomId) {
+      return true
+    }
+  }
+  return false
+}
+
+function devicesOfRoom(roomId: string): IsoRoom['devices'] {
+  const roomEquipments = equipments.value.filter((item) => item.spaceId === roomId)
+  const result: IsoRoom['devices'] = []
+  for (const equipment of roomEquipments) {
+    const point = primaryPointOf(equipment.id)
+    result.push({
+      id: equipment.id,
+      name: equipment.name,
+      value: point == null ? '无点位' : valueText(point),
+      tone: valueTone(equipment.id, point),
+    })
+  }
+  if (result.length === 0) {
+    for (const point of points.value.filter((item) => item.spaceId === roomId).slice(0, 3)) {
+      result.push({ id: point.id, name: point.name, value: valueText(point), tone: valueTone(null, point) })
+    }
+  }
+  return result
+}
+
+function valueText(point: Point): string {
+  const live = realtime.values[point.id]
+  if (live == null || live.value == null) {
+    return '—'
+  }
+  if (point.valueType === 'DIGITAL') {
+    return live.value > 0 ? '运行' : '停止'
+  }
+  const unit = point.unit ?? ''
+  const value = Math.abs(live.value) >= 100 ? live.value.toFixed(0) : live.value.toFixed(1)
+  return `${value}${unit}`
+}
+
+function valueTone(equipId: string | null, point: Point | null): IsoRoom['devices'][number]['tone'] {
+  if (equipId != null && hasEquipAlarm(equipId)) {
+    return 'alarm'
+  }
+  if (point == null) {
+    return 'off'
+  }
+  const live = realtime.values[point.id]
+  if (live == null || live.value == null) {
+    return 'off'
+  }
+  if (live.quality != null && live.quality !== 0) {
+    return 'warn'
+  }
+  if (realtime.isCommunicationLost) {
+    return 'warn'
+  }
+  return 'ok'
+}
+
+function hasEquipAlarm(equipId: string): boolean {
+  return alarms.value.some((alarm) => alarm.equipId === equipId)
+}
+
+/* ------------------------------ 精细化设计入口 ------------------------------ */
+
+async function openFloorDesign(): Promise<void> {
+  const floor = selectedFloor.value
+  if (floor == null) {
+    return
+  }
+  openingDesign.value = true
+  try {
+    const existing = floorPlanGraphics.value.find(
+      (item) => item.name.includes(floor.name) || item.name.includes(floor.code),
+    )
+    if (existing != null) {
+      await router.push({ name: 'graphic-floor-plan', params: { id: existing.id } })
+      return
+    }
+    if (!auth.hasPermission('gfx:graphic:write')) {
+      errorMessage.value = '缺少组态编辑权限，无法新建楼层平面图'
+      return
+    }
+    const created = await graphicApi.create({
+      name: `${floor.name} 平面图`,
+      kind: 'FLOOR_PLAN',
+    })
+    graphics.value = [...graphics.value, created]
+    await router.push({ name: 'graphic-floor-plan', params: { id: created.id } })
+  } catch (error) {
+    errorMessage.value = toMessage(error, '打开楼层精细化设计失败')
+  } finally {
+    openingDesign.value = false
+  }
+}
+
+/* ------------------------------ 交互与格式化 ------------------------------ */
+
 function toggleFullscreen(): void {
   if (document.fullscreenElement == null) {
     void boardEl.value?.requestFullscreen()
@@ -401,6 +755,15 @@ function goGraphics(): void {
   void router.push('/graphics')
 }
 
+function alarmTitle(alarm: ActiveAlarm): string {
+  const equipId = alarm.equipId ?? null
+  const equipment = equipId == null ? null : equipById.value.get(equipId)
+  if (equipment != null) {
+    return `${equipment.name} · ${equipment.code}`
+  }
+  return `点位 …${alarm.pointId.slice(-6)}`
+}
+
 function levelLabel(level: number): string {
   return LEVEL_LABELS[level] ?? `级别 ${level}`
 }
@@ -409,15 +772,17 @@ function levelClass(level: number): string {
   return `level-${Math.min(4, Math.max(1, level))}`
 }
 
-function shortId(id: string): string {
-  return id.length > 8 ? `…${id.slice(-6)}` : id
-}
-
 function formatTime(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime())
     ? value
-    : date.toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleString('zh-CN', {
+        hour12: false,
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
 }
 
 function formatValue(value: number): string {
@@ -519,22 +884,18 @@ function toMessage(error: unknown, fallback: string): string {
 
 .board-main {
   display: grid;
-  grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.7fr) minmax(240px, 0.8fr);
-  grid-template-areas: 'building scene alarms';
+  grid-template-columns: minmax(0, 1.9fr) minmax(280px, 0.85fr);
+  grid-template-areas: 'model detail';
   gap: 12px;
   align-items: stretch;
 }
 
-.board-card--building {
-  grid-area: building;
-}
-
-.board-card--scene {
-  grid-area: scene;
-}
-
-.board-card--alarms {
-  grid-area: alarms;
+.board-lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(280px, 0.85fr);
+  grid-template-areas: 'scene alarms';
+  gap: 12px;
+  align-items: stretch;
 }
 
 .board-card {
@@ -547,12 +908,38 @@ function toMessage(error: unknown, fallback: string): string {
   border: 1px solid rgba(148, 163, 184, 0.16);
 }
 
+.board-card--model {
+  grid-area: model;
+  min-height: 460px;
+}
+
+.board-card--model > :deep(.bm) {
+  flex: 1;
+}
+
+.board-card--detail {
+  grid-area: detail;
+  min-height: 460px;
+}
+
+.board-card--scene {
+  grid-area: scene;
+  min-height: 420px;
+}
+
+.board-card--alarms {
+  grid-area: alarms;
+  min-height: 420px;
+}
+
 .card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 8px;
+  flex-wrap: wrap;
+  row-gap: 6px;
 }
 
 .card-head h3 {
@@ -575,6 +962,7 @@ function toMessage(error: unknown, fallback: string): string {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .card-badge {
@@ -601,11 +989,6 @@ function toMessage(error: unknown, fallback: string): string {
   color: #fbbf24;
 }
 
-.scene-stage {
-  flex: 1;
-  min-height: 260px;
-}
-
 .scene-canvas {
   width: 100%;
   height: 100%;
@@ -617,7 +1000,7 @@ function toMessage(error: unknown, fallback: string): string {
 
 .scene-empty {
   height: 100%;
-  min-height: 240px;
+  min-height: 260px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -639,6 +1022,184 @@ function toMessage(error: unknown, fallback: string): string {
   line-height: 1.6;
 }
 
+/* 楼层详情 */
+.detail-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.stat-value {
+  font-size: 17px;
+  font-weight: 600;
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  font-size: 10px;
+  color: #64748b;
+}
+
+.detail-sub {
+  margin: 8px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #94a3b8;
+  letter-spacing: 0.04em;
+}
+
+.room-list,
+.device-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.room-list {
+  max-height: 168px;
+  overflow: auto;
+}
+
+.room-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.55);
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.room-list li.alarm {
+  border: 1px solid rgba(248, 113, 113, 0.45);
+}
+
+.room-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.room-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room-usage {
+  color: #7dd3fc;
+  font-size: 11px;
+}
+
+.room-area {
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+
+.room-devices {
+  min-width: 16px;
+  text-align: right;
+  color: #fbbf24;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+
+.device-list {
+  max-height: 168px;
+  overflow: auto;
+}
+
+.device-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.device-name {
+  flex: none;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-point {
+  flex: 1;
+  min-width: 0;
+  color: #64748b;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #34d399;
+}
+
+.device-value.warn {
+  color: #fbbf24;
+}
+
+.device-value.alarm {
+  color: #f87171;
+}
+
+.device-value.off {
+  color: #64748b;
+}
+
+.empty-line {
+  color: #64748b;
+  font-size: 12px;
+  padding: 6px 2px;
+}
+
+.detail-action {
+  margin-top: auto;
+  width: 100%;
+}
+
+.detail-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+}
+
+/* 告警 */
 .alarm-list {
   flex: 1;
   margin: 0;
@@ -648,7 +1209,7 @@ function toMessage(error: unknown, fallback: string): string {
   flex-direction: column;
   gap: 8px;
   overflow: auto;
-  max-height: 360px;
+  max-height: 340px;
 }
 
 .alarm-item {
@@ -720,42 +1281,30 @@ function toMessage(error: unknown, fallback: string): string {
 }
 
 @media (max-width: 1400px) {
-  .board-main {
-    grid-template-columns: minmax(260px, 1fr) minmax(0, 1fr);
-    grid-template-areas:
-      'building alarms'
-      'scene scene';
-  }
-
-  .board-card--scene {
-    min-height: 380px;
-  }
-
-  .alarm-list {
-    max-height: 220px;
+  .board-main,
+  .board-lower {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 0.85fr);
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .board-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .board-main {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'building'
-      'scene'
-      'alarms';
+    grid-template-areas: 'model' 'detail';
   }
 
-  .card-head {
-    flex-wrap: wrap;
-    row-gap: 6px;
+  .board-lower {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'scene' 'alarms';
   }
 
-  .card-tools {
-    flex-wrap: wrap;
+  .board-card--detail,
+  .board-card--alarms {
+    min-height: 320px;
   }
 }
 </style>
