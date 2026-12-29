@@ -150,15 +150,19 @@ const PROFILES: Record<EquipmentKind, EquipmentProfile> = {
   },
   ahu: {
     title: '组合式空调机组',
-    desc: '混合段 / 过滤段 / 表冷段 / 风机段 / 出风段五段式箱体，含检修门与风管',
+    desc: '新风 / 混合 / 过滤 / 表冷 / 加热 / 加湿 / 风机 / 消声 / 出风九段式箱体，剖视展示内部构件与运行动画',
     status: '运行中',
     statusType: 'success',
     parts: [
-      '混合段：三叶对开风阀 + 电动执行器',
-      '过滤段：四道袋式过滤器',
-      '表冷段：铜管铝翅片盘管与集管',
-      '风机段：九叶离心叶轮 + 透光观察窗',
-      '出风段：方变圆风管与法兰',
+      '新风段：防雨百叶 + 对开多叶调节阀（开度动画）',
+      '混合段：回风入口 + 回风阀 + 混合挡板',
+      '过滤段：初效板式 + 中效袋式过滤器 + 压差表',
+      '表冷段：铜管铝翅片盘管 + 凝水盘 + 挡水板',
+      '加热段：热水盘管 + 电动调节阀',
+      '加湿段：干蒸汽喷管 + 蒸汽扩散动画',
+      '风机段：双进风离心叶轮 + 电机 + 减振基础',
+      '消声段：五片阻性消声片；出风段：均流格栅 + 出风阀',
+      '出风管：方变圆 + 法兰，出口带气流粒子',
     ],
     metrics: [
       { key: 'supply', label: '送风温度', unit: '℃', base: 18.2, amplitude: 0.6, min: 14, max: 24, digits: 1 },
@@ -271,11 +275,18 @@ const PART_PROFILES: Record<EquipmentKind, Record<string, PartProfile>> = {
     },
   },
   ahu: {
-    'section-mixing': {
+    'section-fresh': {
       metrics: [
         { label: '新风阀开度', unit: '%', base: 62, amplitude: 6, digits: 0 },
+        { label: '新风温度', unit: '℃', base: 31.4, amplitude: 0.8, digits: 1 },
+        { label: '新风量', unit: 'm³/h', base: 3200, amplitude: 120, digits: 0 },
+      ],
+    },
+    'section-mix': {
+      metrics: [
         { label: '回风阀开度', unit: '%', base: 38, amplitude: 6, digits: 0 },
         { label: '混合温度', unit: '℃', base: 26.1, amplitude: 0.5, digits: 1 },
+        { label: '混合点焓值', unit: 'kJ/kg', base: 52.6, amplitude: 0.8, digits: 1 },
       ],
     },
     'section-filter': {
@@ -296,8 +307,15 @@ const PART_PROFILES: Record<EquipmentKind, Record<string, PartProfile>> = {
     'section-heat': {
       metrics: [
         { label: '加热阀开度', unit: '%', base: 0, amplitude: 0, digits: 0 },
+        { label: '热水供水温度', unit: '℃', base: 60, amplitude: 0, digits: 0 },
+        { label: '段后温度', unit: '℃', base: 18.4, amplitude: 0.4, digits: 1 },
+      ],
+    },
+    'section-humid': {
+      metrics: [
         { label: '加湿阀开度', unit: '%', base: 35, amplitude: 6, digits: 0 },
-        { label: '送风相对湿度', unit: '%', base: 52, amplitude: 3, digits: 0 },
+        { label: '段后相对湿度', unit: '%', base: 52, amplitude: 3, digits: 0 },
+        { label: '蒸汽压力', unit: 'kPa', base: 32, amplitude: 2, digits: 0 },
       ],
     },
     'section-fan': {
@@ -306,6 +324,13 @@ const PART_PROFILES: Record<EquipmentKind, Record<string, PartProfile>> = {
         { label: '转速', unit: 'rpm', base: 1180, amplitude: 30, digits: 0 },
         { label: '运行电流', unit: 'A', base: 38, amplitude: 2, digits: 1 },
         { label: '振动速度', unit: 'mm/s', base: 1.8, amplitude: 0.3, digits: 1 },
+      ],
+    },
+    'section-silencer': {
+      metrics: [
+        { label: '段内静压', unit: 'Pa', base: 680, amplitude: 20, digits: 0 },
+        { label: '消声量', unit: 'dB(A)', base: 22, amplitude: 1, digits: 0 },
+        { label: '出风噪声', unit: 'dB(A)', base: 58, amplitude: 2, digits: 0 },
       ],
     },
     'section-outlet': {

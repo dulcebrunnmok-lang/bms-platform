@@ -473,187 +473,463 @@ function buildChillerPlant(): Omit<EquipmentScene, 'parts'> {
 
 /* ------------------------------ 组合式空调机组 ------------------------------ */
 
+/**
+ * 九段式组合式空调机组：新风 / 混合 / 过滤 / 表冷 / 加热 / 加湿 / 风机 / 消声 / 出风。
+ * 采用剖视展示：箱体前面板取消，只保留框架与踢脚板，内部构件全部可查看。
+ */
 function buildAhu(): Omit<EquipmentScene, 'parts'> {
   const group = new THREE.Group()
-  const casing = mat(0xe4ebf2, 0.35, 0.45)
-  const panel = mat(0xc6d2de, 0.4, 0.42)
-  const steel = mat(0x9aa9b8, 0.32, 0.9)
+  const casing = mat(0xdde5ee, 0.34, 0.45)
+  const casingIn = mat(0xb4c0cd, 0.62, 0.28)
+  const panel = mat(0xc7d2df, 0.42, 0.4)
+  const steel = mat(0x9aa9b8, 0.3, 0.9)
   const dark = mat(0x2c3a48, 0.55, 0.7)
-  const copper = mat(0xb87333, 0.32, 0.9)
+  const copper = mat(0xb87333, 0.3, 0.9)
+  const alu = mat(0xccd6e0, 0.4, 0.85)
+  const rubber = mat(0x39414a, 0.85, 0.15)
+  const insulation = mat(0xeef2f7, 0.85, 0.08)
+  const filterMat = mat(0xd8e4de, 0.82, 0.08)
   const baseMat = mat(0x15222e, 0.78, 0.35)
   const yellow = mat(0xd9a520, 0.5, 0.35)
-  const screen = emissiveMat(0x22d3ee, 1.3)
-  const glass = new THREE.MeshStandardMaterial({
-    color: 0xcfe8ff,
+  const screen = emissiveMat(0x22d3ee, 1.2)
+  const lampMat = emissiveMat(0x34d399, 1.2)
+  const dropMat = emissiveMat(0x7dd3fc, 1.6)
+  const steamMat = new THREE.MeshStandardMaterial({
+    color: 0xe6f4ff,
+    emissive: new THREE.Color(0x9fd6ff),
+    emissiveIntensity: 0.5,
     transparent: true,
-    opacity: 0.24,
-    roughness: 0.06,
-    metalness: 0.35,
-    side: THREE.DoubleSide,
+    opacity: 0.34,
+    roughness: 0.9,
+    metalness: 0,
+  })
+  const airMat = new THREE.MeshStandardMaterial({
+    color: 0x9fe3ff,
+    emissive: new THREE.Color(0x38bdf8),
+    emissiveIntensity: 1.1,
+    transparent: true,
+    opacity: 0.55,
   })
 
-  // 段位定义：从左到右（进风 → 送风）
-  const sections = [
-    { name: '新风混合段', length: 2.6, color: 0x9fb8cc },
-    { name: '初效过滤段', length: 2.4, color: 0xa9c4b4 },
-    { name: '表冷段', length: 2.8, color: 0x9fb8cc },
-    { name: '加热加湿段', length: 2.2, color: 0xc9b39a },
-    { name: '风机段', length: 3.2, color: 0x9fb8cc },
-    { name: '均流出风段', length: 2.6, color: 0xa9c4b4 },
-  ]
-  const height = 3.5
-  const depth = 3.8
-  const totalLength = sections.reduce((sum, item) => sum + item.length, 0)
-  const y = height / 2 + 0.4
+  const height = 3.4
+  const depth = 3.6
+  const baseH = 0.34
+  const cy = baseH + height / 2
+  const topY = cy + height / 2
+  const botY = cy - height / 2
 
-  // 基础钢架
-  const railMaterial = mat(0x1c2a38, 0.6, 0.6)
-  group.add(box(totalLength + 0.8, 0.3, depth + 0.7, railMaterial, 0, 0.15, 0))
-  for (let index = 0; index <= 6; index += 1) {
-    const x = -totalLength / 2 + (totalLength / 6) * index
-    group.add(box(0.2, 0.5, depth + 0.6, railMaterial, x, 0.4, 0))
+  // 段位：进风 → 送风
+  const sections = [
+    { id: 'section-fresh', name: '新风段', length: 2.2, accent: 0x4aa3d4 },
+    { id: 'section-mix', name: '混合段', length: 2.4, accent: 0x4aa3d4 },
+    { id: 'section-filter', name: '过滤段', length: 2.6, accent: 0x54b189 },
+    { id: 'section-coil', name: '表冷段', length: 2.9, accent: 0x4aa3d4 },
+    { id: 'section-heat', name: '加热段', length: 2.0, accent: 0xd98b4a },
+    { id: 'section-humid', name: '加湿段', length: 1.9, accent: 0x8397d8 },
+    { id: 'section-fan', name: '风机段', length: 3.4, accent: 0x9aa9b8 },
+    { id: 'section-silencer', name: '消声段', length: 2.4, accent: 0x8f9bab },
+    { id: 'section-outlet', name: '出风段', length: 2.2, accent: 0x54b189 },
+  ]
+  const totalLength = sections.reduce((sum, item) => sum + item.length, 0)
+
+  // 基础：混凝土台 + 槽钢底盘 + 安全线
+  group.add(box(totalLength + 2.6, 0.16, depth + 2.8, baseMat, 0, 0.08, 0))
+  group.add(box(totalLength + 0.7, 0.18, depth + 0.6, dark, 0, baseH - 0.09, 0))
+  for (let index = 0; index <= 8; index += 1) {
+    const x = -totalLength / 2 + (totalLength / 8) * index
+    group.add(box(0.16, 0.2, depth + 0.54, steel, x, baseH - 0.06, 0))
   }
-  // 机组地面基座
-  group.add(box(totalLength + 3, 0.16, depth + 3, baseMat, 0, 0.02, 0))
+  for (const z of [-depth / 2 - 1.0, depth / 2 + 1.0]) {
+    group.add(box(totalLength + 2.2, 0.02, 0.1, yellow, 0, 0.17, z))
+  }
+  group.add(box(totalLength - 1.0, 0.02, 0.08, yellow, 0, 0.05, depth / 2 + 0.55))
+
+  const dampers: { pivot: THREE.Group; axis: 'x' | 'z' }[] = []
+  const airflow: THREE.Mesh[] = []
+  const ductFlow: THREE.Mesh[] = []
+  const steam: THREE.Mesh[] = []
+  const drops: THREE.Mesh[] = []
+  let fanWheel: THREE.Group | null = null
 
   let cursor = -totalLength / 2
-  const sectionCenters: number[] = []
-  const fanGroups: THREE.Group[] = []
-  const sectionIds = [
-    'section-mixing',
-    'section-filter',
-    'section-coil',
-    'section-heat',
-    'section-fan',
-    'section-outlet',
-  ]
-  for (const [index, section] of sections.entries()) {
-    const centerX = cursor + section.length / 2
-    sectionCenters.push(centerX)
-    const sectionMat = mat(section.color, 0.42, 0.35)
-    // 段体：圆角箱体 + 段间框架
-    group.add(
-      tagPart(
-        roundedBox(section.length - 0.12, height, depth, 0.07, sectionMat, centerX, y, 0),
-        sectionIds[index] ?? 'section-outlet',
-        section.name,
-      ),
-    )
-    for (const cz of [-depth / 2, depth / 2]) {
-      group.add(box(0.14, height, 0.14, steel, cursor, y, cz))
-      group.add(box(0.14, height, 0.14, steel, cursor + section.length, y, cz))
-      group.add(box(section.length, 0.16, 0.16, steel, centerX, y + height / 2 - 0.08, cz))
-      group.add(box(section.length, 0.16, 0.16, steel, centerX, y - height / 2 + 0.08, cz))
+  sections.forEach((section, index) => {
+    const left = cursor
+    const right = left + section.length
+    const cx = (left + right) / 2
+    const shell = new THREE.Group()
+    const internals = new THREE.Group()
+
+    // 箱体：顶板 / 底板 / 背板 / 前框 / 踢脚板 + 段位色带
+    shell.add(box(section.length, 0.1, depth, casing, cx, topY, 0))
+    shell.add(box(section.length, 0.1, depth, casing, cx, botY, 0))
+    shell.add(box(section.length, height - 0.2, 0.08, casingIn, cx, cy, -depth / 2 + 0.04))
+    for (const z of [-depth / 2 + 0.06, depth / 2 - 0.06]) {
+      shell.add(box(section.length, 0.12, 0.12, casing, cx, topY, z))
+      shell.add(box(section.length, 0.12, 0.12, casing, cx, botY, z))
     }
-    // 检修门：门板 + 铰链 + 把手
-    const doorWidth = Math.min(section.length - 0.6, 1.9)
-    const isGlass = index === 2 || index === 4
-    group.add(
-      roundedBox(
-        doorWidth,
-        2.5,
-        0.08,
-        0.03,
-        isGlass ? glass : panel,
-        centerX,
-        y - 0.15,
-        depth / 2 + 0.04,
-      ),
-    )
-    group.add(box(doorWidth + 0.1, 0.08, 0.1, steel, centerX, y + 1.2, depth / 2 + 0.07))
-    group.add(box(0.22, 0.06, 0.14, steel, centerX + doorWidth / 2 - 0.18, y - 0.15, depth / 2 + 0.1))
-    group.add(cyl(0.05, 0.05, 0.3, steel, centerX - doorWidth / 2 + 0.1, y - 0.15, depth / 2 + 0.1, 8))
-    // 段位顶部标识
-    group.add(nameplate(section.name, new THREE.Vector3(centerX, y + height / 2 + 0.7, 0), 0.62))
-    // 段内构件
+    shell.add(box(section.length, 0.34, 0.07, panel, cx, botY + 0.22, depth / 2 - 0.035))
+    shell.add(box(section.length - 0.12, 0.07, 0.02, mat(section.accent, 0.45, 0.4), cx, botY + 0.22, depth / 2 + 0.01))
     if (index === 0) {
-      for (let bladeIndex = 0; bladeIndex < 4; bladeIndex += 1) {
-        const blade = box(0.06, 2.4, 2.9, steel, cursor + 0.7 + bladeIndex * 0.5, y, 0)
-        blade.rotation.z = (bladeIndex - 1.5) * 0.28
-        group.add(blade)
+      // 进风端只保留边框，留出新风入口
+      shell.add(box(0.12, 0.32, depth - 0.1, casing, left + 0.06, topY - 0.21, 0))
+      shell.add(box(0.12, 0.32, depth - 0.1, casing, left + 0.06, botY + 0.21, 0))
+      for (const z of [-depth / 2 + 0.16, depth / 2 - 0.16]) {
+        shell.add(box(0.12, height - 0.4, 0.3, casing, left + 0.06, cy, z))
       }
-      group.add(cyl(0.14, 0.14, 1.2, dark, cursor + 0.7, y + 1.4, -1.3, 14))
+    } else {
+      shell.add(box(0.12, height, depth - 0.1, casing, left + 0.06, cy, 0))
     }
+    if (index === sections.length - 1) {
+      shell.add(box(0.12, height, depth - 0.1, casing, right - 0.06, cy, 0))
+    }
+    tagPart(shell, section.id, section.name)
+
+    if (index === 0) {
+      // 新风段：防雨百叶 + 对开多叶调节阀 + 电动执行器
+      for (let slatIndex = 0; slatIndex < 9; slatIndex += 1) {
+        const slat = box(0.08, 0.26, depth - 0.5, panel, left + 0.2, cy - 1.24 + slatIndex * 0.31, 0)
+        slat.rotation.z = 0.5
+        internals.add(slat)
+      }
+      for (let bladeIndex = 0; bladeIndex < 5; bladeIndex += 1) {
+        const pivot = new THREE.Group()
+        pivot.position.set(left + 0.85, cy - 1.0 + bladeIndex * 0.5, 0)
+        pivot.add(box(0.05, 0.48, depth - 1.0, steel, 0, 0, 0))
+        pivot.userData.base = -0.72
+        pivot.rotation.z = -0.72
+        internals.add(pivot)
+        dampers.push({ pivot, axis: 'z' })
+      }
+      internals.add(box(0.24, 0.34, 0.26, dark, left + 0.85, cy + 1.42, -depth / 2 + 0.45))
+      const shaft = cyl(0.045, 0.045, 0.55, steel, left + 0.85, cy + 1.42, -depth / 2 + 0.78, 10)
+      shaft.rotation.x = Math.PI / 2
+      internals.add(shaft)
+    }
+
     if (index === 1) {
-      for (let filterIndex = 0; filterIndex < 4; filterIndex += 1) {
-        group.add(
-          box(0.08, 2.9, 3.2, mat(0xbfc9d4, 0.85, 0.1), cursor + 0.55 + filterIndex * 0.5, y, 0),
-        )
+      // 混合段：回风入口、回风阀、混合挡板
+      internals.add(box(1.3, 0.9, 1.7, casing, cx - 0.2, topY + 0.45, 0))
+      internals.add(box(1.44, 0.1, 1.84, steel, cx - 0.2, topY + 0.03, 0))
+      internals.add(box(1.46, 0.1, 1.86, steel, cx - 0.2, topY + 0.94, 0))
+      for (let bladeIndex = 0; bladeIndex < 4; bladeIndex += 1) {
+        const pivot = new THREE.Group()
+        pivot.position.set(cx - 0.2, topY + 0.45, -0.62 + bladeIndex * 0.42)
+        pivot.add(box(1.16, 0.05, 0.4, steel, 0, 0, 0))
+        pivot.userData.base = -0.58
+        pivot.rotation.x = -0.58
+        internals.add(pivot)
+        dampers.push({ pivot, axis: 'x' })
       }
+      const baffleA = box(0.08, 2.2, 2.4, panel, left + 0.55, cy, 0.35)
+      baffleA.rotation.z = 0.36
+      internals.add(baffleA)
+      const baffleB = box(0.08, 2.2, 2.4, panel, right - 0.55, cy, -0.35)
+      baffleB.rotation.z = -0.36
+      internals.add(baffleB)
+      internals.add(box(0.9, 0.18, 0.9, dark, cx, cy + 1.5, 0))
     }
+
     if (index === 2) {
-      for (let finIndex = 0; finIndex < 22; finIndex += 1) {
-        group.add(box(0.045, 3.0, 3.4, copper, cursor + 0.5 + finIndex * 0.1, y, 0))
+      // 过滤段：初效板式 + 中效袋式 + 压差表
+      for (const z of [-0.98, 0.02, 1.02]) {
+        internals.add(box(0.12, 2.4, 0.88, filterMat, left + 0.5, cy, z))
+        for (let pleatIndex = 0; pleatIndex < 6; pleatIndex += 1) {
+          internals.add(box(0.02, 2.3, 0.05, alu, left + 0.57, cy, z - 0.34 + pleatIndex * 0.136))
+        }
       }
-      for (const cz of [-1.5, 1.5]) {
-        const header = cyl(0.14, 0.14, 3.0, steel, cursor + 1.9, y + 1.7, cz, 16)
-        header.rotation.z = Math.PI / 2
-        group.add(header)
+      internals.add(box(0.14, 0.14, 3.1, steel, left + 0.5, cy + 1.26, 0))
+      internals.add(box(0.14, 0.14, 3.1, steel, left + 0.5, cy - 1.26, 0))
+      for (const dz of [-0.72, 0.72]) {
+        for (const dy of [-0.62, 0.62]) {
+          internals.add(roundedBox(0.56, 1.16, 0.62, 0.03, filterMat, left + 1.58, cy + dy, dz))
+          internals.add(box(0.06, 1.3, 0.74, steel, left + 1.3, cy + dy, dz))
+        }
       }
-      // 凝水盘
-      group.add(box(2.4, 0.16, 3.2, mat(0x93a4b4, 0.7, 0.4), cursor + 1.4, 0.6, 0))
+      internals.add(box(2.1, 0.1, 2.6, dark, left + 1.5, botY + 0.36, 0))
+      const dial = cyl(0.16, 0.16, 0.06, mat(0xe8eef6, 0.4, 0.3), cx + 0.55, cy + 1.0, depth / 2 - 0.16, 20)
+      dial.rotation.x = Math.PI / 2
+      internals.add(dial)
+      internals.add(box(0.14, 0.14, 0.16, steel, cx + 0.55, cy + 1.0, depth / 2 - 0.28))
     }
+
     if (index === 3) {
-      group.add(box(1.4, 2.4, 3.0, mat(0xb9c3cd, 0.7, 0.3), cursor + 0.9, y, 0))
-      group.add(cyl(0.1, 0.1, 1.4, copper, cursor + 1.9, y - 0.4, 1.2, 12))
+      // 表冷段：铜管铝翅片盘管 + 集管 + 凝水盘 + 挡水板
+      for (let row = 0; row < 5; row += 1) {
+        for (let pass = 0; pass < 8; pass += 1) {
+          const tubeMesh = cyl(0.045, 0.045, depth - 0.7, copper, left + 0.45 + pass * 0.115, cy - 1.0 + row * 0.5, 0, 12)
+          tubeMesh.rotation.x = Math.PI / 2
+          internals.add(tubeMesh)
+        }
+      }
+      for (let finIndex = 0; finIndex < 15; finIndex += 1) {
+        internals.add(box(0.018, 2.56, depth - 0.6, alu, left + 0.45 + finIndex * 0.062, cy, 0))
+      }
+      for (const z of [-1.48, 1.48]) {
+        internals.add(cyl(0.1, 0.1, 2.5, copper, left + 0.55, cy, z, 14))
+      }
+      internals.add(box(2.5, 0.14, depth - 0.36, steel, cx + 0.35, botY + 0.3, 0))
+      const drain = pipePath(
+        [
+          new THREE.Vector3(cx + 1.25, botY + 0.24, 0.95),
+          new THREE.Vector3(cx + 1.25, 0.55, 0.95),
+          new THREE.Vector3(cx + 1.25, 0.55, 1.25),
+          new THREE.Vector3(cx + 1.25, 0.18, 1.25),
+        ],
+        0.07,
+        dark,
+      )
+      internals.add(drain)
+      for (let vaneIndex = 0; vaneIndex < 6; vaneIndex += 1) {
+        const vane = box(0.03, 2.3, depth - 0.9, alu, right - 0.8 + vaneIndex * 0.12, cy, 0)
+        vane.rotation.z = 0.55
+        internals.add(vane)
+      }
+      const coilPipe = pipePath(
+        [
+          new THREE.Vector3(left + 0.55, cy + 1.2, 1.48),
+          new THREE.Vector3(left + 0.55, cy + 1.2, depth / 2 + 0.55),
+          new THREE.Vector3(left + 0.55, 0.9, depth / 2 + 0.55),
+        ],
+        0.11,
+        insulation,
+      )
+      internals.add(coilPipe)
+      internals.add(valve(0.11, steel, new THREE.Vector3(left + 0.55, cy + 1.2, depth / 2 + 0.05), 'z'))
+      for (let dropIndex = 0; dropIndex < 8; dropIndex += 1) {
+        const drop = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), dropMat)
+        drop.userData.offset = dropIndex / 8
+        drop.userData.x = left + 0.9 + (dropIndex % 4) * 0.32
+        drop.userData.z = -0.85 + (dropIndex % 3) * 0.8
+        internals.add(drop)
+        drops.push(drop)
+      }
     }
+
     if (index === 4) {
-      const fanGroup = new THREE.Group()
-      fanGroup.position.set(centerX + 0.2, y, 0)
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.08, 10, 36), steel)
-      ring.rotation.x = Math.PI / 2
-      fanGroup.add(ring)
-      const hub = cyl(0.28, 0.28, 0.5, dark, 0, 0, 0, 18)
-      fanGroup.add(hub)
-      for (let bladeIndex = 0; bladeIndex < 10; bladeIndex += 1) {
-        const blade = box(0.95, 0.05, 0.36, steel, 0.62, 0, 0)
-        blade.rotation.x = (bladeIndex / 10) * Math.PI * 2
-        blade.rotation.y = 0.42
-        fanGroup.add(blade)
+      // 加热段：热水盘管 + 集管 + 电动调节阀
+      for (let row = 0; row < 3; row += 1) {
+        for (let pass = 0; pass < 6; pass += 1) {
+          const tubeMesh = cyl(0.045, 0.045, depth - 0.9, copper, left + 0.6 + pass * 0.13, cy - 0.75 + row * 0.75, 0, 12)
+          tubeMesh.rotation.x = Math.PI / 2
+          internals.add(tubeMesh)
+        }
       }
-      group.add(fanGroup)
-      fanGroups.push(fanGroup)
-      // 风机电机与皮带罩
-      group.add(cyl(0.36, 0.36, 1.0, dark, centerX + 1.5, y + 1.3, -1.2, 20))
-      group.add(box(1.2, 0.5, 0.5, yellow, centerX + 1.0, y + 1.0, -1.0))
-      const fanLight = new THREE.PointLight(0x9fd6ff, 7, 9)
-      fanLight.position.set(centerX, y + 0.4, 1.2)
-      group.add(fanLight)
+      for (let finIndex = 0; finIndex < 9; finIndex += 1) {
+        internals.add(box(0.02, 2.1, depth - 0.8, alu, left + 0.62 + finIndex * 0.095, cy, 0))
+      }
+      for (const z of [-1.5, 1.5]) {
+        internals.add(cyl(0.09, 0.09, 2.0, copper, left + 0.7, cy, z, 12))
+      }
+      internals.add(box(0.3, 0.4, 0.3, dark, left + 0.7, cy + 1.5, 1.15))
+      internals.add(
+        pipePath(
+          [
+            new THREE.Vector3(left + 0.7, cy + 1.0, 1.5),
+            new THREE.Vector3(left + 0.7, cy + 1.0, depth / 2 + 0.5),
+            new THREE.Vector3(left + 0.7, 0.85, depth / 2 + 0.5),
+          ],
+          0.1,
+          insulation,
+        ),
+      )
+      internals.add(valve(0.1, steel, new THREE.Vector3(left + 0.7, cy + 1.0, depth / 2), 'z'))
     }
+
     if (index === 5) {
-      for (let guideIndex = 0; guideIndex < 3; guideIndex += 1) {
-        group.add(box(0.06, 2.8, 3.2, mat(0xa8b6c4, 0.6, 0.5), cursor + 0.8 + guideIndex * 0.6, y, 0))
+      // 加湿段：干蒸汽喷管 + 蒸汽立管 + 电动阀 + 蒸汽粒子
+      const sprayPipe = cyl(0.09, 0.09, depth - 0.8, steel, cx, cy + 0.3, 0, 14)
+      sprayPipe.rotation.x = Math.PI / 2
+      internals.add(sprayPipe)
+      for (let holeIndex = 0; holeIndex < 9; holeIndex += 1) {
+        internals.add(cyl(0.028, 0.028, 0.24, steel, cx, cy + 0.16, -1.28 + holeIndex * 0.32, 8))
+      }
+      internals.add(
+        pipePath(
+          [
+            new THREE.Vector3(cx, cy + 0.3, -1.45),
+            new THREE.Vector3(cx, topY + 1.1, -1.45),
+            new THREE.Vector3(cx, topY + 1.1, 0.2),
+          ],
+          0.1,
+          insulation,
+        ),
+      )
+      internals.add(box(0.26, 0.3, 0.26, dark, cx, topY + 0.55, -1.45))
+      for (let puffIndex = 0; puffIndex < 10; puffIndex += 1) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), steamMat)
+        puff.userData.offset = puffIndex / 10
+        puff.userData.x = cx + ((puffIndex % 3) - 1) * 0.34
+        puff.userData.z = -1.0 + (puffIndex % 4) * 0.62
+        internals.add(puff)
+        steam.push(puff)
       }
     }
-    cursor += section.length
+
+    if (index === 6) {
+      // 风机段：双进风离心叶轮 + 电机 + 减振基础 + 软接
+      internals.add(box(2.9, 0.14, 2.9, dark, cx, botY + 0.3, 0))
+      for (const dx of [-1.2, 1.2]) {
+        for (const dz of [-1.2, 1.2]) {
+          internals.add(cyl(0.13, 0.13, 0.22, rubber, cx + dx, botY + 0.12, dz, 12))
+        }
+      }
+      for (const dz of [-0.78, 0.78]) {
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.09, 10, 36), steel)
+        rim.position.set(cx, cy + 0.25, dz)
+        rim.castShadow = true
+        internals.add(rim)
+      }
+      const wheel = new THREE.Group()
+      wheel.position.set(cx, cy + 0.25, 0)
+      const hub = cyl(0.26, 0.26, 1.4, dark, 0, 0, 0, 18)
+      hub.rotation.x = Math.PI / 2
+      wheel.add(hub)
+      for (let bladeIndex = 0; bladeIndex < 14; bladeIndex += 1) {
+        const arm = new THREE.Group()
+        arm.rotation.z = (bladeIndex / 14) * Math.PI * 2
+        const blade = box(0.52, 0.06, 1.28, alu, 0.78, 0, 0)
+        blade.rotation.y = 0.42
+        arm.add(blade)
+        wheel.add(arm)
+      }
+      internals.add(wheel)
+      fanWheel = wheel
+      internals.add(box(1.3, 0.14, 0.95, dark, cx + 0.95, botY + 0.92, -0.95))
+      const motor = cyl(0.32, 0.32, 1.05, dark, cx + 1.1, botY + 1.28, -0.95, 22)
+      motor.rotation.x = Math.PI / 2
+      internals.add(motor)
+      internals.add(box(0.72, 0.5, 0.62, yellow, cx + 0.5, botY + 0.62, -0.95))
+      for (let ribIndex = 0; ribIndex < 4; ribIndex += 1) {
+        internals.add(box(0.05, height - 0.5, 0.12, rubber, right - 0.14, cy, -1.5 + ribIndex * 1.0))
+      }
+    }
+
+    if (index === 7) {
+      // 消声段：五片阻性消声片
+      for (let splitterIndex = 0; splitterIndex < 5; splitterIndex += 1) {
+        const z = -1.35 + splitterIndex * 0.675
+        internals.add(box(section.length - 0.6, 2.7, 0.2, panel, cx, cy, z))
+        internals.add(box(section.length - 0.6, 2.7, 0.02, dark, cx, cy, z + 0.11))
+        internals.add(box(section.length - 0.6, 2.7, 0.02, dark, cx, cy, z - 0.11))
+      }
+    }
+
+    if (index === 8) {
+      // 出风段：均流格栅 + 出风调节阀
+      for (let bladeIndex = 0; bladeIndex < 5; bladeIndex += 1) {
+        const pivot = new THREE.Group()
+        pivot.position.set(left + 0.7, cy - 1.1 + bladeIndex * 0.55, 0)
+        pivot.add(box(0.06, 0.5, depth - 0.9, steel, 0, 0, 0))
+        pivot.userData.base = -0.5
+        pivot.rotation.z = -0.5
+        internals.add(pivot)
+        dampers.push({ pivot, axis: 'z' })
+      }
+      for (let barIndex = 0; barIndex < 7; barIndex += 1) {
+        internals.add(box(0.06, 2.6, 0.06, alu, right - 0.35, cy, -1.3 + barIndex * 0.43))
+      }
+    }
+
+    group.add(shell)
+    group.add(internals)
+    group.add(nameplate(section.name, new THREE.Vector3(cx, topY + 0.72, -depth / 2 - 0.55), 0.52))
+    cursor = right
+  })
+
+  // 出风管：方变圆 + 法兰 + 出口格栅
+  const ductX = totalLength / 2 - 1.1
+  group.add(tagPart(box(1.9, 0.9, 2.1, casing, ductX, topY + 0.45, 0), 'duct', '出风管'))
+  group.add(tagPart(box(0.95, 0.6, 1.1, casing, ductX, topY + 1.15, 0), 'duct', '出风管'))
+  group.add(tagPart(cyl(0.86, 0.86, 2.1, casing, ductX, topY + 2.45, 0, 30), 'duct', '出风管'))
+  for (let index = 0; index < 3; index += 1) {
+    group.add(box(1.98, 0.07, 2.18, steel, ductX, topY + 0.18 + index * 0.3, 0))
+  }
+  for (const dy of [1.5, 3.0]) {
+    group.add(cyl(0.92, 0.92, 0.09, steel, ductX, topY + dy, 0, 30))
+  }
+  group.add(cyl(0.84, 0.84, 0.04, dark, ductX, topY + 3.5, 0, 30))
+  for (const angle of [0, Math.PI / 3, (Math.PI * 2) / 3]) {
+    const bar = box(1.62, 0.03, 0.05, steel, ductX, topY + 3.53, 0)
+    bar.rotation.y = angle
+    group.add(bar)
+  }
+  for (let index = 0; index < 9; index += 1) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), airMat)
+    puff.userData.offset = index / 9
+    group.add(puff)
+    ductFlow.push(puff)
   }
 
-  // 出风管：方变圆 + 弯头
-  const ductX = totalLength / 2 - 1.0
-  group.add(tagPart(box(2.0, 2.2, 2.4, casing, ductX, y + 3.0, 0), 'duct', '出风管'))
-  group.add(tagPart(box(1.9, 1.4, 2.2, casing, ductX, y + 4.6, 0), 'duct', '出风管'))
-  const roundDuct = tagPart(cyl(0.9, 0.9, 3.4, casing, ductX, y + 6.4, 0, 28), 'duct', '出风管')
-  group.add(roundDuct)
-  for (let index = 0; index < 4; index += 1) {
-    group.add(box(2.05, 0.08, 2.45, steel, ductX, y + 2.2 + index * 0.5, 0))
+  // 机组内部气流粒子
+  for (let index = 0; index < 30; index += 1) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), airMat)
+    puff.userData.offset = index / 30
+    puff.userData.y = -1.2 + ((index * 7) % 10) * 0.27
+    puff.userData.z = -1.4 + ((index * 5) % 8) * 0.4
+    group.add(puff)
+    airflow.push(puff)
   }
 
-  // 控制柜、屏幕与铭牌
-  group.add(
-    tagPart(box(1.5, 2.2, 0.7, panel, -totalLength / 2 - 0.9, 1.35, depth / 2 + 0.5), 'ahu-panel', '机组控制柜'),
-  )
-  group.add(box(0.72, 0.44, 0.05, screen, -totalLength / 2 - 0.9, 1.75, depth / 2 + 0.86))
-  group.add(nameplate('组合式空调机组 AHU-1', new THREE.Vector3(0, y + height / 2 + 2.0, -depth / 2), 1.2))
-  group.add(box(0.9, 0.4, 0.03, yellow, -totalLength / 2 + 1.2, y + 1.3, depth / 2 + 0.07))
+  // 控制柜与铭牌
+  const cabinet = new THREE.Group()
+  cabinet.position.set(-totalLength / 2 - 0.95, 0, depth / 2 + 0.15)
+  cabinet.add(box(1.5, 2.1, 0.68, casing, 0, 1.35, 0))
+  cabinet.add(box(1.58, 0.12, 0.76, dark, 0, 0.28, 0))
+  cabinet.add(box(0.92, 0.52, 0.03, screen, 0, 1.74, 0.36))
+  cabinet.add(box(0.86, 0.05, 0.02, dark, 0, 1.16, 0.36))
+  cabinet.add(box(0.86, 0.05, 0.02, dark, 0, 1.01, 0.36))
+  cabinet.add(box(0.1, 0.1, 0.04, lampMat, 0.54, 1.36, 0.36))
+  cabinet.add(box(0.1, 0.1, 0.04, screen, 0.3, 1.36, 0.36))
+  tagPart(cabinet, 'ahu-panel', '机组控制柜')
+  group.add(cabinet)
+  group.add(nameplate('组合式空调机组 AHU-1', new THREE.Vector3(0, topY + 2.6, -depth / 2 - 1.4), 1.15))
 
   return {
     group,
-    center: new THREE.Vector3(0, 3.2, 0),
-    radius: 13,
+    center: new THREE.Vector3(0, 2.9, 0),
+    radius: 17,
     update: (elapsed) => {
-      for (const fan of fanGroups) {
-        fan.rotation.x = elapsed * 3.2
+      if (fanWheel != null) {
+        fanWheel.rotation.z = elapsed * 4.2
       }
+      for (const [index, item] of dampers.entries()) {
+        const base = Number(item.pivot.userData.base ?? -0.6)
+        const angle = base + Math.sin(elapsed * 0.5 + index * 0.35) * 0.14
+        if (item.axis === 'x') {
+          item.pivot.rotation.x = angle
+        } else {
+          item.pivot.rotation.z = angle
+        }
+      }
+      for (const puff of airflow) {
+        const offset = Number(puff.userData.offset ?? 0)
+        const t = (elapsed * 0.08 + offset) % 1
+        puff.position.set(
+          -totalLength / 2 + t * totalLength,
+          cy + Number(puff.userData.y ?? 0),
+          Number(puff.userData.z ?? 0),
+        )
+      }
+      for (const puff of ductFlow) {
+        const offset = Number(puff.userData.offset ?? 0)
+        const t = (elapsed * 0.5 + offset) % 1
+        puff.position.set(ductX, topY + 3.5 + t * 1.6, 0)
+        puff.scale.setScalar(1 - t * 0.5)
+      }
+      for (const drop of drops) {
+        const t = (elapsed * 0.6 + Number(drop.userData.offset ?? 0)) % 1
+        drop.position.set(Number(drop.userData.x ?? 0), cy - 0.5 - t * 1.0, Number(drop.userData.z ?? 0))
+      }
+      for (const puff of steam) {
+        const t = (elapsed * 0.3 + Number(puff.userData.offset ?? 0)) % 1
+        puff.position.set(
+          Number(puff.userData.x ?? 0),
+          cy + 0.15 + t * 2.2,
+          Number(puff.userData.z ?? 0),
+        )
+        puff.scale.setScalar(0.5 + t * 1.5)
+      }
+      lampMat.emissiveIntensity = 1.1 + Math.sin(elapsed * 2.6) * 0.7
     },
   }
 }
